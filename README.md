@@ -17,6 +17,7 @@ Dragging the iPhone's DCIM folders in File Explorer is unreliable: the phone oft
 ## Features
 
 - **One window:** status lights for the iPhone, the PC folder and the external drive; buttons for each step or **Run all 3**; a live output console.
+- **Progress bars:** the folder being copied (files and GB) and the whole step, with an estimate of the time left.
 - **Skips what's already copied**, so repeat runs only copy new photos.
 - **Fixes bad copies automatically:** interrupted copies, and files the check finds with the wrong size, are copied again fresh. The old version is moved to `_replaced-old-copies`, never deleted.
 - **Checks every file** by name and exact size, and checks that large videos weren't cut off.

@@ -19,12 +19,27 @@ if (-not $phone) { throw 'iPhone not found. Plug it in, unlock it, and tap Trust
 $storage = $phone.GetFolder.Items() | Select-Object -First 1
 if (-not $storage) { throw 'iPhone found, but its storage is not showing. Unlock the phone (tap Trust if asked), then try again.' }
 
-$phoneFiles = 0; $phoneBytes = [int64]0; $ok = 0
+# Progress messages for the iPhone Backup app's progress bar (only sent when the app runs this script).
+$ipbProgress = $env:IPB_PROGRESS -eq '1'
+function Send-Progress {
+  if (-not $ipbProgress) { return }
+  '##IPB ' + (ConvertTo-Json -Compress @{ stage = 'check'; folder = [string]$sub.Name; fi = $fi; fn = $subs.Count
+    fd = $fd; ft = $files.Count; od = $phoneFiles; ot = $totalFiles })
+}
+
+# List every folder's files first, so the total is known up front.
+$subs = @($storage.GetFolder.Items() | Sort-Object Name)
+$folderFiles = @{}; $totalFiles = 0
+foreach ($sub in $subs) { $list = @($sub.GetFolder.Items() | Where-Object { -not $_.IsFolder }); $folderFiles[$sub.Name] = $list; $totalFiles += $list.Count }
+
+$phoneFiles = 0; $phoneBytes = [int64]0; $ok = 0; $fi = 0
 $missing = @(); $sizeDiff = @(); $noSize = 0; $recopyList = @()
-foreach ($sub in ($storage.GetFolder.Items() | Sort-Object Name)) {
-  foreach ($f in $sub.GetFolder.Items()) {
-    if ($f.IsFolder) { continue }
-    $phoneFiles++
+foreach ($sub in $subs) {
+  $fi++; $fd = 0; $files = $folderFiles[$sub.Name]
+  Send-Progress
+  foreach ($f in $files) {
+    $phoneFiles++; $fd++
+    if ($fd % 25 -eq 0 -or $fd -eq $files.Count) { Send-Progress }
     $s = $f.ExtendedProperty('System.Size'); if ($s) { $phoneBytes += [int64]$s } else { $noSize++ }
     $pc = Join-Path (Join-Path $Dest $sub.Name) $f.Name
     if (-not (Test-Path -LiteralPath $pc)) { $missing += "$($sub.Name)\$($f.Name)"; continue }

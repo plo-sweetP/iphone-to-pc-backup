@@ -27,10 +27,44 @@ if (-not (Test-Path "$drive\")) { throw "Drive $drive not found. Plug in the ext
 if (-not (Test-Path $Source))   { throw "PC backup folder not found: $Source" }
 if (-not (Test-Path $Dest))     { New-Item -ItemType Directory -Path $Dest | Out-Null }
 
+$ipbProgress = $env:IPB_PROGRESS -eq '1'   # the iPhone Backup app is running this and wants progress messages
 if (-not $CheckOnly) {
   "Copying new files from the PC backup to $Dest ..."
   # /XO /XN /XC = only copy files that don't exist on the drive yet (never overwrite)
-  robocopy $Source $Dest /E /XO /XN /XC /R:3 /W:5 /NP /NDL /NFL /NJH /XD "_replaced-old-copies" /XF "_copy-log-*" "_copy-in-progress.txt" "_needs-recopy.txt"
+  $robo = @($Source, $Dest, '/E', '/XO', '/XN', '/XC', '/R:3', '/W:5', '/NP', '/NDL', '/NJH',
+            '/XD', '_replaced-old-copies', '/XF', '_copy-log-*', '_copy-in-progress.txt', '_needs-recopy.txt')
+  if (-not $ipbProgress) {
+    robocopy @robo /NFL
+  } else {
+    # Work out what will be copied, then follow robocopy's file list to drive the app's progress bar.
+    $srcRoot = $Source.TrimEnd('\')
+    $todo = @(Get-ChildItem $Source -Recurse -File | Where-Object { $_.FullName -notmatch $skip -and
+              -not (Test-Path -LiteralPath (Join-Path $Dest $_.FullName.Substring($srcRoot.Length))) })
+    $ot = $todo.Count; $obt = [int64]0; $byFolder = @{}; $order = New-Object System.Collections.ArrayList
+    foreach ($t in $todo) {
+      $k = $t.Directory.FullName.ToUpper()
+      if (-not $byFolder.ContainsKey($k)) { $byFolder[$k] = @{ n = 0; b = [int64]0 }; [void]$order.Add($k) }
+      $byFolder[$k].n++; $byFolder[$k].b += $t.Length; $obt += $t.Length
+    }
+    "To copy: {0} files, {1:N2} GB in {2} folder(s)" -f $ot, ($obt/1GB), $order.Count
+    $od = 0; $obd = [int64]0; $cur = $null; $fd = 0; $fbd = [int64]0; $pend = $null
+    function Send-ExtProgress {
+      $info = $byFolder[$pend.Dir.ToUpper()]
+      '##IPB ' + (ConvertTo-Json -Compress @{ stage = 'ext'; folder = (Split-Path $pend.Dir -Leaf); fi = $order.IndexOf($pend.Dir.ToUpper()) + 1
+        fn = $order.Count; fd = $fd; ft = $(if ($info) { $info.n } else { 0 }); fbd = $fbd; fbt = $(if ($info) { $info.b } else { 0 })
+        od = $od; ot = $ot; obd = $obd; obt = $obt })
+    }
+    function Complete-Pending { if ($pend) { $script:fd++; $script:fbd += $pend.Size; $script:od++; $script:obd += $pend.Size } }
+    robocopy @robo /BYTES /FP | ForEach-Object -Process {
+      if ($_ -match 'New File\s+(\d+)\s+(.+?)\s*$') {
+        Complete-Pending                                     # the previous file is done once robocopy moves on
+        $dir = Split-Path $matches[2] -Parent
+        if ($dir -ne $cur) { $cur = $dir; $fd = 0; $fbd = [int64]0 }
+        $pend = @{ Dir = $dir; Size = [int64]$matches[1] }
+        Send-ExtProgress
+      } elseif ($_.Trim()) { $_ }
+    } -End { if ($pend) { Complete-Pending; Send-ExtProgress } }
+  }
   if ($LASTEXITCODE -ge 8) { "WARNING: robocopy reported failed files (exit code $LASTEXITCODE). The check below will list them." }
   ""
 }

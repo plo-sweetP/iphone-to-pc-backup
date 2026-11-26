@@ -42,9 +42,21 @@ if (-not $phone) { throw 'iPhone not found. Plug it in, unlock it, and tap Trust
 $storage = $phone.GetFolder.Items() | Select-Object -First 1
 if (-not $storage) { throw 'iPhone found, but its storage is not showing. Unlock the phone (tap Trust if asked), then try again.' }
 
+# Progress messages for the iPhone Backup app's progress bar (only sent when the app runs this script).
+$ipbProgress = $env:IPB_PROGRESS -eq '1'
+function Send-Progress([int64]$partial = 0) {
+  if (-not $ipbProgress) { return }
+  '##IPB ' + (ConvertTo-Json -Compress @{ stage = 'copy'; folder = [string]$sub.Name; fi = $fi; fn = $plan.Count
+    fd = $fd; ft = $item.Todo.Count; fbd = $fbd + $partial; fbt = $item.Bytes
+    od = $doneFiles; ot = $missing; obd = $doneBytes + $partial; obt = $missingBytes })
+}
+
 $missing = 0; $missingBytes = [int64]0; $copied = 0; $failed = 0; $already = 0; $redo = 0
 $copiedThisRun = New-Object System.Collections.ArrayList
 $stillBad = New-Object System.Collections.ArrayList
+
+# ---- Pass 1: work out what's missing (names only, so it's quick) ----
+$plan = New-Object System.Collections.ArrayList
 foreach ($sub in ($storage.GetFolder.Items() | Sort-Object Name)) {
   $destDir = Join-Path $Dest $sub.Name
   $have = @{}
@@ -64,19 +76,30 @@ foreach ($sub in ($storage.GetFolder.Items() | Sort-Object Name)) {
   }
   if (-not $todo) { continue }
 
-  $bytes = [int64]0; foreach ($f in $todo) { $s = $f.ExtendedProperty('System.Size'); if ($s) { $bytes += [int64]$s } }
+  $sizes = New-Object System.Collections.ArrayList; $bytes = [int64]0
+  foreach ($f in $todo) { $s = $f.ExtendedProperty('System.Size'); $s = if ($s) { [int64]$s } else { [int64]0 }; [void]$sizes.Add($s); $bytes += $s }
   $vids = @($todo | Where-Object { [IO.Path]::GetExtension($_.Name).ToUpper() -in $videoExt }).Count
   $missing += $todo.Count; $missingBytes += $bytes; $redo += $replace.Count
   $note = if ($replace.Count) { ", {0} to re-copy fresh" -f $replace.Count } else { '' }
   Write-Log ("{0,-10} missing {1,5} files ({2} videos), {3:N2} GB{4}" -f $sub.Name, $todo.Count, $vids, ($bytes/1GB), $note)
-  if ($DryRun) { continue }
+  [void]$plan.Add(@{ Sub = $sub; Todo = $todo; Sizes = $sizes; Replace = $replace; Bytes = $bytes })
+}
 
+# ---- Pass 2: copy, folder by folder ----
+$doneFiles = 0; $doneBytes = [int64]0; $fi = 0
+if ($plan.Count -and -not $DryRun) { Write-Log ("To copy: {0} files, {1:N2} GB in {2} folder(s)" -f $missing, ($missingBytes/1GB), $plan.Count) }
+foreach ($item in $(if ($DryRun) { @() } else { $plan })) {
+  $fi++; $sub = $item.Sub; $replace = $item.Replace; $fd = 0; $fbd = [int64]0
+  $destDir = Join-Path $Dest $sub.Name
+  Write-Log ("Copying {0} ({1} files, {2:N2} GB)..." -f $sub.Name, $item.Todo.Count, ($item.Bytes/1GB))
+  Send-Progress
   if (-not (Test-Path -LiteralPath $destDir)) { New-Item -ItemType Directory -Path $destDir | Out-Null }
   $target = $shell.Namespace($destDir)
-  foreach ($f in $todo) {
+  for ($k = 0; $k -lt $item.Todo.Count; $k++) {
+    $f = $item.Todo[$k]
     $out = Join-Path $destDir $f.Name
     $rel = "{0}\{1}" -f $sub.Name, $f.Name
-    $expected = $f.ExtendedProperty('System.Size')
+    $expected = $item.Sizes[$k]
 
     if ($replace.ContainsKey($f.Name.ToUpper()) -and (Test-Path -LiteralPath $out)) {
       # Keep the old version instead of overwriting it.
@@ -100,6 +123,7 @@ foreach ($sub in ($storage.GetFolder.Items() | Sort-Object Name)) {
         if (Test-Path -LiteralPath $out) {
           $len = (Get-Item -LiteralPath $out).Length
           if ($expected -and $len -eq [int64]$expected) { break }
+          if ($ipbProgress -and $waited % 2 -eq 0) { Send-Progress $len }   # keeps the bar moving during big videos
           if ($len -eq $last -and $len -gt 0) { $same++; if ($same -ge 6) { break } } else { $same = 0 }
           $last = $len
         } elseif ($waited -ge 120) { break }
@@ -107,6 +131,8 @@ foreach ($sub in ($storage.GetFolder.Items() | Sort-Object Name)) {
     }
     if (Test-Path -LiteralPath $out) { $copied++; [void]$copiedThisRun.Add(@($out, $expected, $rel)) }
     else { $failed++; Write-Log "  FAILED: $rel" }
+    $fd++; $fbd += $expected; $doneFiles++; $doneBytes += $expected
+    Send-Progress
     if (($copied + $failed) % 50 -eq 0) { Write-Log "  progress: $copied copied, $failed failed" }
   }
 }

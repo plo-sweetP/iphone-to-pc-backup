@@ -49,6 +49,7 @@ $UI = @{
   Red = Col '#B91C1C'; RedSoft = Col '#FDEAEA'; Blue = Col '#2563EB'; BlueSoft = Col '#E8EFFF'
   Violet = Col '#6D28D9'; VioletSoft = Col '#F1EBFF'; Gray = Col '#94A3B8'; GraySoft = Col '#EEF1F5'
   CodeBg = Col '#0E131B'; CodeText = Col '#D9E2EF'; ConHead = Col '#1A2130'; ConHeadText = Col '#A9B6C8'; ConLine = Col '#2E3849'
+  ConStrip = Col '#151B26'; BarGreen = Col '#4ADE80'; BarBlue = Col '#7AA2FF'
 }
 $g = [System.Drawing.Graphics]::FromHwnd([IntPtr]::Zero); $S = $g.DpiX / 96.0; $g.Dispose()
 function P([double]$v) { [int][math]::Round($v * $S) }
@@ -206,7 +207,79 @@ $banner.AutoEllipsis = $false   # long messages wrap onto a second line
 $bannerGap = New-Object System.Windows.Forms.Panel
 $bannerGap.Dock = 'Top'; $bannerGap.Height = (P 10); $bannerGap.BackColor = $UI.Bg
 # Docked controls stack in reverse order of adding: add the Fill first, then Tops from the bottom up.
-$conWrap.Controls.Add($conBody); $conWrap.Controls.Add($conHead); $conWrap.Controls.Add($bannerGap); $conWrap.Controls.Add($banner)
+# Progress strip pinned under the console: current folder + overall progress.
+$strip = New-Object System.Windows.Forms.Panel
+$strip.Dock = 'Bottom'; $strip.Height = (P 84); $strip.BackColor = $UI.ConStrip; $strip.Visible = $false
+$strip.Padding = New-Object System.Windows.Forms.Padding((P 12), (P 10), (P 12), (P 10))
+function New-StripRow {
+  $row = New-Object System.Windows.Forms.Panel; $row.Dock = 'Top'; $row.Height = (P 22); $row.BackColor = $UI.ConStrip
+  $l = New-Object System.Windows.Forms.Label; $l.Dock = 'Fill'; $l.TextAlign = 'MiddleLeft'; $l.AutoEllipsis = $true
+  $l.ForeColor = $UI.CodeText; $l.Font = New-UiFont 9 'Regular' 'Consolas'
+  $rt = New-Object System.Windows.Forms.Label; $rt.Dock = 'Right'; $rt.AutoSize = $true; $rt.TextAlign = 'MiddleRight'
+  $rt.ForeColor = $UI.ConHeadText; $rt.Font = New-UiFont 9 'Regular' 'Consolas'; $rt.Padding = New-Object System.Windows.Forms.Padding(0, (P 3), 0, 0)
+  $row.Controls.Add($l); $row.Controls.Add($rt)
+  [pscustomobject]@{ Row = $row; Left = $l; Right = $rt }
+}
+function New-StripBar($color) {
+  $b = New-Object System.Windows.Forms.Panel; $b.Dock = 'Top'; $b.Height = (P 8)
+  $b.Tag = @{ V = 0.0; Fill = $color; Track = $UI.ConLine }
+  $b.Add_Paint({ param($sender, $ev)
+    $d = $sender.Tag
+    $tb = New-Object System.Drawing.SolidBrush($d.Track); $ev.Graphics.FillRectangle($tb, 0, 0, $sender.Width, $sender.Height); $tb.Dispose()
+    $w = [int]($sender.Width * [math]::Max(0.0, [math]::Min(1.0, [double]$d.V)))
+    if ($w -gt 0) { $fb = New-Object System.Drawing.SolidBrush($d.Fill); $ev.Graphics.FillRectangle($fb, 0, 0, $w, $sender.Height); $fb.Dispose() } })
+  $b
+}
+function Set-StripBar($b, [double]$v) { $b.Tag.V = $v; $b.Invalidate() }
+$row1 = New-StripRow; $bar1 = New-StripBar $UI.BarGreen
+$row2 = New-StripRow; $bar2 = New-StripBar $UI.BarBlue
+$stripGap = New-Object System.Windows.Forms.Panel; $stripGap.Dock = 'Top'; $stripGap.Height = (P 6); $stripGap.BackColor = $UI.ConStrip
+# Docked controls stack in reverse order of adding: bottom row first, top row last.
+foreach ($c in $bar2, $row2.Row, $stripGap, $bar1, $row1.Row) { $strip.Controls.Add($c) }
+$row2.Left.Text = 'Overall'
+
+$conWrap.Controls.Add($conBody); $conWrap.Controls.Add($strip); $conWrap.Controls.Add($conHead); $conWrap.Controls.Add($bannerGap); $conWrap.Controls.Add($banner)
+
+$dot = '  ' + [char]0x00B7 + '  '
+function Format-Bytes([double]$b) { if ($b -ge 1GB) { '{0:N1} GB' -f ($b / 1GB) } else { '{0:N0} MB' -f ($b / 1MB) } }
+function Format-TimeLeft([double]$sec) {
+  if ($sec -lt 60) { 'under a minute left' }
+  elseif ($sec -lt 3600) { 'about {0} min left' -f [math]::Ceiling($sec / 60) }
+  else { 'about {0} h {1} min left' -f [math]::Floor($sec / 3600), [math]::Round(($sec % 3600) / 60) }
+}
+function Reset-Strip([string]$title) {
+  $strip.Visible = $true
+  $row1.Left.Text = "${title}: getting ready..."; $row1.Right.Text = ''; $row2.Right.Text = ''
+  Set-StripBar $bar1 0; Set-StripBar $bar2 0
+}
+function Update-Progress($p) {
+  if (-not $strip.Visible) { $strip.Visible = $true }
+  $verb =switch ($p.stage) { 'check' { 'Checking' } 'ext' { 'To drive:' } default { 'Copying' } }
+  $row1.Left.Text = '{0} {1}  ({2} of {3})' -f $verb, $p.folder, $p.fi, $p.fn
+  $tips.SetToolTip($row1.Left, ('{0} folder {1} ({2} of {3} folders)' -f $verb, $p.folder, $p.fi, $p.fn))
+  if ($p.fbt -gt 0) {
+    $row1.Right.Text = ('{0:N0} / {1:N0} files' -f $p.fd, $p.ft) + $dot + (Format-Bytes $p.fbd) + ' / ' + (Format-Bytes $p.fbt)
+    Set-StripBar $bar1 ($p.fbd / $p.fbt)
+  } else {
+    $row1.Right.Text = '{0:N0} / {1:N0} files' -f $p.fd, $p.ft
+    Set-StripBar $bar1 $(if ($p.ft -gt 0) { $p.fd / $p.ft } else { 0 })
+  }
+  $frac = if ($p.obt -gt 0) { $p.obd / $p.obt } elseif ($p.ot -gt 0) { $p.od / $p.ot } else { 0 }
+  $countText = '{0:N0} / {1:N0} files' -f $p.od, $p.ot
+  if ($p.stage -eq 'check') { $countText += ' checked' }
+  $parts = @($countText, ('{0}%' -f [math]::Floor($frac * 100)))
+  # Time left, from the copy speed since the first progress message of this step.
+  $r = $script:run; $done = if ($p.obt -gt 0) { [double]$p.obd } else { [double]$p.od }; $total = if ($p.obt -gt 0) { [double]$p.obt } else { [double]$p.ot }
+  if ($r) {
+    if (-not $r.P0) { $r.P0 = @{ T = Get-Date; D = $done } }
+    else {
+      $el = ((Get-Date) - $r.P0.T).TotalSeconds; $dd = $done - $r.P0.D
+      if ($el -gt 15 -and $dd -gt 0 -and $done -lt $total) { $parts += Format-TimeLeft (($total - $done) / ($dd / $el)) }
+    }
+  }
+  $row2.Right.Text = $parts -join $dot
+  Set-StripBar $bar2 $frac
+}
 $conTitle = New-Object System.Windows.Forms.Label
 $conTitle.Text = '>_  OUTPUT'; $conTitle.AutoSize = $true; $conTitle.ForeColor = $UI.ConHeadText
 $conTitle.Font = New-UiFont 9.5 'Bold' 'Consolas'; $conTitle.Location = New-Object System.Drawing.Point((P 12), (P 11))
@@ -326,10 +399,12 @@ function Start-Step([string]$key) {
   $psi.FileName = 'powershell.exe'
   $psi.Arguments = '-NoProfile -ExecutionPolicy Bypass -STA -EncodedCommand ' + [Convert]::ToBase64String([Text.Encoding]::Unicode.GetBytes($cmd))
   $psi.UseShellExecute = $false; $psi.CreateNoWindow = $true
+  $psi.EnvironmentVariables['IPB_PROGRESS'] = '1'   # ask the script for progress-bar messages
 
   $script:stopped = $false
   $script:run = @{ Key = $key; Log = $log; Pos = [int64]0; Start = (Get-Date); All = (New-Object System.Text.StringBuilder)
-                   Dec = [System.Text.Encoding]::UTF8.GetDecoder(); Preview = $preview }
+                   Dec = [System.Text.Encoding]::UTF8.GetDecoder(); Preview = $preview; Partial = ''; P0 = $null }
+  Reset-Strip $titles[$key]
   Set-Busy $true
   Add-Log ("`r`n{0}`r`nPS> {1}{2}   [{3:HH:mm:ss}]`r`n" -f ([string][char]0x2500 * 48), $titles[$key], $(if ($preview) { ' (preview)' } else { '' }), (Get-Date))
   Show-Banner 'run' "$($titles[$key]): running..."
@@ -355,11 +430,25 @@ function Read-NewLog {
   $chars = New-Object char[] ($r.Dec.GetCharCount($buf, 0, $n))
   [void]$r.Dec.GetChars($buf, 0, $n, $chars, 0)
   $t = (-join $chars).Replace([string][char]0xFEFF, '')
-  [void]$r.All.Append($t)
-  Add-Log ([regex]::Replace($t, "(?<!`r)`n", "`r`n"))
+  # Handle whole lines only (keep a half-written last line for next time).
+  $lines = ($r.Partial + $t) -split "`n"
+  $r.Partial = $lines[-1]
+  if ($lines.Count -gt 1) { Add-OutputLines $lines[0..($lines.Count - 2)] }
+}
+function Add-OutputLines($lines) {
+  # Progress messages (##IPB {...}) drive the progress strip; everything else goes to the console.
+  $r = $script:run; $sb = New-Object System.Text.StringBuilder
+  foreach ($ln in $lines) {
+    $ln = $ln.TrimEnd("`r")
+    if ($ln.StartsWith('##IPB ')) { try { Update-Progress ($ln.Substring(6) | ConvertFrom-Json) } catch {}; continue }
+    [void]$sb.Append($ln).Append("`r`n")
+  }
+  if ($sb.Length) { $s = $sb.ToString(); [void]$r.All.Append($s); Add-Log $s }
 }
 
 function Complete-Step {
+  if ($script:run.Partial) { Add-OutputLines @($script:run.Partial); $script:run.Partial = '' }
+  if (-not $script:run.P0) { $strip.Visible = $false }   # no progress was reported (e.g. a preview)
   $r = $script:run; $key = $r.Key; $txt = $r.All.ToString(); $title = $titles[$key]
   $state = 'bad'; $msg = "${title}: something went wrong. See the log below."
   if ($script:stopped) { $state = 'warn'; $msg = "${title}: stopped. Anything half-copied gets fixed next time you run it." }
@@ -431,76 +520,77 @@ function Stop-Running {
 # (Compressed copy of the guide as of 2026-11-26.)
 $guideBackup = @'
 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
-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
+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
 '@
 function Restore-Guide([string]$path) {
   $bytes = [Convert]::FromBase64String(($guideBackup -replace '\s', ''))
