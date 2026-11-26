@@ -1,0 +1,307 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>iPhone Backup Guide</title>
+<style>
+  :root {
+    --bg: #f6f7f9; --card: #ffffff; --text: #1d2330; --muted: #5d6677; --line: #e3e6ec;
+    --code-bg: #10151f; --code-text: #e6edf7;
+    --blue: #2563eb;  --blue-soft: #e8efff;
+    --green: #15803d; --green-soft: #e6f6ec;
+    --amber: #b45309; --amber-soft: #fdf3e2;
+    --red: #b91c1c;   --red-soft: #fdeaea;
+    --violet: #6d28d9; --violet-soft: #f1ebff;
+    --gray: #475569;  --gray-soft: #eef1f5;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f131a; --card: #171c25; --text: #e6e9ef; --muted: #9aa3b2; --line: #2a3140;
+      --code-bg: #0a0d13; --code-text: #e6edf7;
+      --blue: #7aa2ff;  --blue-soft: #1a2540;
+      --green: #4ade80; --green-soft: #142a1d;
+      --amber: #fbbf24; --amber-soft: #2d2412;
+      --red: #f87171;   --red-soft: #2e1616;
+      --violet: #b69cff; --violet-soft: #231c3a;
+      --gray: #a7b0bf;  --gray-soft: #1e2430;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: var(--bg); color: var(--text);
+    font: 16px/1.6 "Segoe UI", system-ui, -apple-system, sans-serif;
+  }
+  .wrap { max-width: 860px; margin: 0 auto; padding: 32px 16px 64px; }
+  header { margin-bottom: 28px; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 0 0 8px; }
+  .sub { color: var(--muted); margin: 0; }
+  .flow { margin-top: 16px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; }
+  .flow span.box { padding: 6px 12px; border-radius: 8px; background: var(--card); border: 1px solid var(--line); }
+  .flow span.arrow { color: var(--muted); }
+
+  nav { display: flex; flex-wrap: wrap; gap: 8px; margin: 20px 0 28px; }
+  nav a {
+    text-decoration: none; font-size: 14px; font-weight: 600; padding: 6px 12px;
+    border-radius: 999px; border: 1px solid var(--line); background: var(--card); color: var(--text);
+  }
+  nav a .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+
+  section {
+    background: var(--card); border: 1px solid var(--line); border-left: 6px solid var(--accent);
+    border-radius: 12px; padding: 20px 22px; margin-bottom: 20px;
+  }
+  section h2 {
+    margin: 0 0 12px; font-size: 20px; display: flex; align-items: center; gap: 10px; color: var(--accent);
+  }
+  .badge {
+    font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase;
+    background: var(--accent-soft); color: var(--accent); padding: 3px 9px; border-radius: 999px;
+  }
+  .c-blue   { --accent: var(--blue);   --accent-soft: var(--blue-soft); }
+  .c-green  { --accent: var(--green);  --accent-soft: var(--green-soft); }
+  .c-violet { --accent: var(--violet); --accent-soft: var(--violet-soft); }
+  .c-amber  { --accent: var(--amber);  --accent-soft: var(--amber-soft); }
+  .c-red    { --accent: var(--red);    --accent-soft: var(--red-soft); }
+  .c-gray   { --accent: var(--gray);   --accent-soft: var(--gray-soft); }
+
+  p { margin: 8px 0; }
+  ul, ol { margin: 8px 0; padding-left: 22px; }
+  li { margin: 4px 0; }
+  code {
+    font-family: Consolas, "Cascadia Mono", ui-monospace, monospace; font-size: .92em;
+    background: var(--gray-soft); padding: 1px 6px; border-radius: 5px;
+  }
+
+  .cmd {
+    position: relative; background: var(--code-bg); color: var(--code-text);
+    border-radius: 10px; margin: 12px 0; border: 1px solid #000;
+  }
+  .cmd .label {
+    font-size: 12px; color: #8b95a7; padding: 8px 14px 0; font-family: "Segoe UI", sans-serif;
+  }
+  .cmd pre {
+    margin: 0; padding: 8px 14px 14px; overflow-x: auto; white-space: pre-wrap; word-break: break-all;
+    font: 14px/1.5 Consolas, "Cascadia Mono", ui-monospace, monospace;
+  }
+  .cmd pre code { background: none; padding: 0; color: inherit; font-size: inherit; }
+  .copy {
+    position: absolute; top: 8px; right: 8px; border: 0; cursor: pointer;
+    background: var(--accent, #2563eb); color: #fff; font: 600 13px "Segoe UI", sans-serif;
+    padding: 6px 12px; border-radius: 7px;
+  }
+  .copy:hover { filter: brightness(1.1); }
+  .copy.done { background: #15803d; }
+  @media (prefers-color-scheme: dark) { .copy { color: #0f131a; } .copy.done { background: #4ade80; } }
+
+  .opts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 10px 0; font-size: 15px; }
+  .callout {
+    background: var(--accent-soft); border-radius: 8px; padding: 10px 14px; margin: 12px 0;
+  }
+  .pass { font-weight: 700; color: var(--green); }
+  .fix { margin: 14px 0; padding-bottom: 14px; border-bottom: 1px dashed var(--line); }
+  .fix:last-child { border-bottom: 0; padding-bottom: 0; }
+  .fix h3 { font-size: 16px; margin: 0 0 4px; }
+  footer { color: var(--muted); font-size: 13px; text-align: center; margin-top: 28px; }
+  footer a { color: inherit; }
+  @media (max-width: 560px) {
+    .opts { grid-template-columns: 1fr; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<header>
+  <h1>📱 iPhone Photo &amp; Video Backup</h1>
+  <p class="sub">Copy every photo and video from an iPhone to a Windows PC, check that each file arrived intact, then keep a second copy on an external drive. It only ever copies. Nothing is deleted from the phone or the PC.</p>
+  <div class="flow">
+    <span class="box">iPhone</span><span class="arrow">→ Step 1 →</span>
+    <span class="box">PC backup folder</span><span class="arrow">→ Step 3 →</span>
+    <span class="box">External drive folder</span>
+  </div>
+</header>
+
+<nav>
+  <a href="#app"><span class="dot" style="background:var(--text)"></span>The app</a>
+  <a href="#start"><span class="dot" style="background:var(--blue)"></span>Before you start</a>
+  <a href="#step1"><span class="dot" style="background:var(--green)"></span>Step 1: Copy</a>
+  <a href="#step2"><span class="dot" style="background:var(--violet)"></span>Step 2: Check</a>
+  <a href="#external"><span class="dot" style="background:var(--blue)"></span>Step 3: External drive</a>
+  <a href="#trouble"><span class="dot" style="background:var(--amber)"></span>Troubleshooting</a>
+  <a href="#delete"><span class="dot" style="background:var(--red)"></span>Deleting safely</a>
+</nav>
+
+<section id="app" class="c-green">
+  <h2><span class="badge">Easiest</span> The iPhone Backup app</h2>
+  <p>Open <b>iPhone Backup</b> from its Desktop shortcut (see below to make one). One window does everything, with no typing needed:</p>
+  <ul>
+    <li><b>Status:</b> green or red lights for the iPhone, the PC backup folder and the external drive (with free space). They update every few seconds.</li>
+    <li><b>Where your photos go</b>, read top to bottom:
+      <ul>
+        <li><b>FROM</b>: the iPhone. Found automatically when it's plugged in and unlocked; there's nothing to choose.</li>
+        <li><b>TO</b>: the PC backup folder on this computer. Step 1 copies the iPhone's photos and videos here.</li>
+        <li><b>THEN TO</b>: the external drive folder. Step 3 copies the PC backup folder here as a second copy.</li>
+      </ul>
+      Only copying from the iPhone to the PC? You just need the <b>TO</b> folder. Choose folders with <b>Browse…</b>; your choices are remembered in <code>iphone-backup-settings.json</code> next to the app.</li>
+    <li><b>Actions:</b> <b>1 Copy from iPhone</b>, <b>2 Check backup</b>, <b>3 Update external drive</b>, or <b>Run all 3</b> in order. <b>Stop</b> cancels the running step.</li>
+    <li><b>Preview only:</b> shows what would be copied without copying anything.</li>
+    <li>A colored banner shows the result: <span class="pass">PASS</span>, <b>NOT YET</b> or a problem.</li>
+    <li><b>Output panel (right side):</b> a console showing live progress from each step. Use <b>Copy</b> to copy it and <b>Clear</b> to empty it. Make the window bigger, or drag the divider, to see more.</li>
+  </ul>
+  <p><b>Make a Desktop shortcut</b> (one time): open PowerShell in the tool's folder (see <a href="#start">Before you start</a>) and run:</p>
+  <div class="cmd">
+    <div class="label">PowerShell: create the "iPhone Backup" Desktop shortcut</div>
+    <button class="copy">Copy</button>
+    <pre><code>$s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\iPhone Backup.lnk"); $s.TargetPath = "powershell.exe"; $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$PWD\iPhone Backup.ps1`""; $s.WorkingDirectory = "$PWD"; $s.IconLocation = "$env:SystemRoot\System32\imageres.dll,42"; $s.Save()</code></pre>
+  </div>
+  <p>Or open the app directly from PowerShell in the tool's folder:</p>
+  <div class="cmd">
+    <div class="label">PowerShell: open the app</div>
+    <button class="copy">Copy</button>
+    <pre><code>powershell -ExecutionPolicy Bypass -STA -File ".\iPhone Backup.ps1"</code></pre>
+  </div>
+  <div class="callout">
+    <b>This guide is backed up inside the app.</b> If this file is ever deleted, open the app and click <b>Open guide</b>; it puts the guide back in the tool's folder and opens it.
+  </div>
+  <p>The steps below do the same thing by hand in PowerShell.</p>
+</section>
+
+<section id="start" class="c-blue">
+  <h2><span class="badge">Setup</span> Before you start</h2>
+  <ol>
+    <li>Plug the iPhone into the PC with a USB cable.</li>
+    <li>Unlock the phone and stay on the home screen. Tap <b>Trust</b> if it asks.</li>
+    <li>Keep it unlocked the whole time (turning Auto-Lock off helps).</li>
+  </ol>
+  <div class="callout">
+    <b>Phone setting:</b> Settings › Apps › Photos › Transfer to Mac or PC › <b>Keep Originals</b>. This copies the original files unchanged, so the checks can compare exact sizes.<br>
+    <b>Windows:</b> install the <b>Apple Devices</b> app from the Microsoft Store for the iPhone driver.
+  </div>
+  <p><b>Running the scripts by hand?</b> Open PowerShell <i>in the tool's folder</i>: in File Explorer, open the folder with the app and scripts, click the address bar, type <code>powershell</code> and press Enter. The commands below assume you're in that folder.</p>
+  <p>The scripts use the folders you chose in the app. If you've never opened the app, Step 1 and Step 2 use a folder called <code>iPhone Photos</code> next to the scripts, and Step 3 needs an external drive folder (choose one in the app, or add <code>-Dest</code>).</p>
+</section>
+
+<section id="step1" class="c-green">
+  <h2><span class="badge">Step 1</span> Copy new photos &amp; videos</h2>
+  <div class="cmd">
+    <div class="label">PowerShell (in the tool's folder)</div>
+    <button class="copy">Copy</button>
+    <pre><code>powershell -ExecutionPolicy Bypass -File ".\copy-missing-from-iphone.ps1"</code></pre>
+  </div>
+  <ul>
+    <li>Copies only files that aren't on the PC yet. Already-copied files are skipped, so later runs are quick.</li>
+    <li>Bad copies get fixed automatically: if a copy was stopped or interrupted, or Step 2 found a file with the wrong size, the next Step 1 moves the old version into <code>_replaced-old-copies</code> and copies the file fresh. <b>Nothing is ever deleted</b>, on the phone or the PC.</li>
+    <li>Files go into month folders that match the phone, e.g. <code>202612_a</code> = Dec 2026.</li>
+    <li>A log (<code>_copy-log-&lt;date&gt;.txt</code>) is saved in the PC backup folder.</li>
+  </ul>
+  <p><b>Optional extras</b> (add to the end of the command):</p>
+  <div class="opts">
+    <code>-DryRun</code><span>Only list what's missing; copy nothing.</span>
+    <code>-VideosOnly</code><span>Only copy videos (.MOV / .MP4).</span>
+    <code>-Dest "D:\Some folder"</code><span>Use a different PC backup folder.</span>
+  </div>
+</section>
+
+<section id="step2" class="c-violet">
+  <h2><span class="badge">Step 2</span> Check that everything arrived</h2>
+  <div class="cmd">
+    <div class="label">PowerShell (in the tool's folder)</div>
+    <button class="copy">Copy</button>
+    <pre><code>powershell -ExecutionPolicy Bypass -File ".\verify-iphone-backup.ps1"</code></pre>
+  </div>
+  <ul>
+    <li>Compares <b>every</b> file on the phone with the PC by name and exact size.</li>
+    <li>Checks that large videos weren't cut off partway.</li>
+    <li>Doesn't change any photos. Bad copies it finds are listed in <code>_needs-recopy.txt</code>, so the next Step 1 copies them again.</li>
+  </ul>
+  <div class="callout">
+    The last line should say <span class="pass">RESULT: PASS</span>.<br>
+    If it says <b>NOT YET</b>, run Step 1 again, then Step 2.
+  </div>
+</section>
+
+<section id="external" class="c-blue">
+  <h2><span class="badge">Step 3</span> Update the external drive copy</h2>
+  <p>After Steps 1 and 2, plug in the external drive and run this.</p>
+  <div class="cmd">
+    <div class="label">PowerShell (in the tool's folder): copy new files, then check everything</div>
+    <button class="copy">Copy</button>
+    <pre><code>powershell -ExecutionPolicy Bypass -File ".\copy-backup-to-external-drive.ps1"</code></pre>
+  </div>
+  <ul>
+    <li>Copies only new files from the PC backup folder to the external drive folder.</li>
+    <li><b>Never deletes or overwrites anything</b> on the drive. Other files already there are left alone.</li>
+    <li>Then checks every file by exact size and makes sure no large video is cut off.</li>
+  </ul>
+  <div class="opts">
+    <code>-CheckOnly</code><span>Only run the check; copy nothing.</span>
+    <code>-Dest "E:\iPhone Backup"</code><span>Use a different external drive folder (e.g. if the drive gets a new letter).</span>
+  </div>
+  <div class="callout">The last line should say <span class="pass">RESULT: PASS</span>.</div>
+</section>
+
+<section id="trouble" class="c-amber">
+  <h2><span class="badge">Help</span> If something looks wrong</h2>
+  <div class="fix">
+    <h3>"is not recognized as the name of a cmdlet…"</h3>
+    <p>PowerShell isn't in the tool's folder. Open it there (see <a href="#start">Before you start</a>), or use the app.</p>
+  </div>
+  <div class="fix">
+    <h3>Copies 0 files, folders look empty, or no output for several minutes</h3>
+    <p>The phone gave Windows an incomplete list. This is common right after plugging in. <b>Unplug, plug back in, unlock</b>, wait a minute and run it again.</p>
+  </div>
+  <div class="fix">
+    <h3>Copy seems stuck on one file</h3>
+    <p>The script retries a stuck file after 2 minutes (up to 3 tries) and moves on. Run Step 1 again afterwards to pick up anything it missed.</p>
+  </div>
+  <div class="fix">
+    <h3>Check says "different size" for some files</h3>
+    <p>Those PC copies are broken or mismatched. Just run Step 1 again: it moves the bad copies into <code>_replaced-old-copies</code> and copies them fresh. Then run Step 2.</p>
+  </div>
+  <div class="fix">
+    <h3>New iPhone</h3>
+    <p>Photo names restart at <code>IMG_0001</code> and could clash with old names in the same month folder. The easiest fix is to back up the new phone into a new folder: <b>Browse…</b> in the app, or <code>-Dest</code>.</p>
+  </div>
+</section>
+
+<section id="delete" class="c-red">
+  <h2><span class="badge">Careful</span> Deleting photos from the phone safely</h2>
+  <ol>
+    <li><b>Keep a second copy</b> of the backup (Step 3, external drive). If you don't use iCloud Photos, the PC is otherwise the only copy.</li>
+    <li>Run <b>Step 1 and Step 2</b> right before deleting. Step 2 must say <span class="pass">PASS</span>.</li>
+    <li>Open a few photos and play a few videos from different months on the PC.</li>
+    <li>If the <b>Hidden</b> album has anything in it (Albums › Utilities › Hidden), unhide those photos and re-run Steps 1 and 2 first.</li>
+    <li><b>Delete on the phone, not in File Explorer:</b> Photos › Library › All Photos › Select › drag across thumbnails › 🗑.<br>
+      They go to <b>Recently Deleted</b> for 30 days, which works as an undo.</li>
+    <li>Once you're sure: Albums › Recently Deleted › Select › <b>Delete All</b> to free the space.</li>
+  </ol>
+  <div class="callout">
+    ⚠️ <b>Don't delete through File Explorer.</b> It's permanent (it skips Recently Deleted), and the USB connection can fail halfway through.
+  </div>
+</section>
+
+<footer>iPhone to PC Backup · <a href="https://github.com/plo-sweetP/iphone-to-pc-backup">github.com/plo-sweetP/iphone-to-pc-backup</a></footer>
+</div>
+
+<script>
+  function fallbackCopy(text) {
+    const ta = document.createElement('textarea');
+    ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
+    document.body.appendChild(ta); ta.select();
+    let ok = false; try { ok = document.execCommand('copy'); } catch (e) {}
+    document.body.removeChild(ta); return ok;
+  }
+  document.querySelectorAll('.copy').forEach(btn => {
+    btn.addEventListener('click', async () => {
+      const text = btn.parentElement.querySelector('pre').innerText.trim();
+      let ok = false;
+      try { await navigator.clipboard.writeText(text); ok = true; } catch (e) { ok = fallbackCopy(text); }
+      btn.textContent = ok ? '✓ Copied' : 'Select & Ctrl+C';
+      btn.classList.toggle('done', ok);
+      setTimeout(() => { btn.textContent = 'Copy'; btn.classList.remove('done'); }, 1800);
+    });
+  });
+</script>
+</body>
+</html>

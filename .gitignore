@@ -1,0 +1,11 @@
+# Allow-list: only the tool's own files are tracked.
+# Everything else in this folder (your settings, notes, photo backups, logs) is ignored.
+/*
+!/.gitignore
+!/README.md
+!/README - iPhone backup.html
+!/iPhone Backup.ps1
+!/copy-missing-from-iphone.ps1
+!/verify-iphone-backup.ps1
+!/copy-backup-to-external-drive.ps1
+!/docs/
