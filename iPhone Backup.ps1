@@ -82,7 +82,7 @@ function Add-Card($y, $h, [string]$title) {
 # ---------- window ----------
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'iPhone Backup'
-$form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 630))
+$form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 584))
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $UI.Bg; $form.Font = New-UiFont 9.5
 
@@ -188,13 +188,7 @@ $tips.SetToolTip($btnExt,    "Copies new files from the PC backup folder to the 
 $tips.SetToolTip($btnAll,    "Runs Steps 1, 2 and 3 in order. Stops early if a step has a problem.")
 $tips.SetToolTip($btnStop,   "Stops the running step. Anything half-copied is fixed automatically next time.")
 
-# --- result banner (left) ---
-$banner = Add-Ctl $left 'Label' 20 564 760 48
-$banner.Font = New-UiFont 11 'Bold'; $banner.TextAlign = 'MiddleLeft'
-$banner.Padding = New-Object System.Windows.Forms.Padding((P 14), 0, (P 10), 0)
-$banner.AutoEllipsis = $true
-
-# --- output console (right) ---
+# --- output side (right): result banner on top, console below ---
 $conWrap = New-Object System.Windows.Forms.Panel
 $conWrap.Dock = 'Fill'; $conWrap.BackColor = $UI.Bg
 $conWrap.Padding = New-Object System.Windows.Forms.Padding((P 8), (P 16), (P 18), (P 18))
@@ -204,7 +198,15 @@ $conBody.Dock = 'Fill'; $conBody.BackColor = $UI.CodeBg
 $conBody.Padding = New-Object System.Windows.Forms.Padding((P 12), (P 10), (P 2), (P 8))
 $conHead = New-Object System.Windows.Forms.Panel
 $conHead.Dock = 'Top'; $conHead.Height = (P 40); $conHead.BackColor = $UI.ConHead
-$conWrap.Controls.Add($conBody); $conWrap.Controls.Add($conHead)   # add Fill first, then Top
+$banner = New-Object System.Windows.Forms.Label
+$banner.Dock = 'Top'; $banner.Height = (P 58)
+$banner.Font = New-UiFont 10.5 'Bold'; $banner.TextAlign = 'MiddleLeft'
+$banner.Padding = New-Object System.Windows.Forms.Padding((P 14), 0, (P 10), 0)
+$banner.AutoEllipsis = $false   # long messages wrap onto a second line
+$bannerGap = New-Object System.Windows.Forms.Panel
+$bannerGap.Dock = 'Top'; $bannerGap.Height = (P 10); $bannerGap.BackColor = $UI.Bg
+# Docked controls stack in reverse order of adding: add the Fill first, then Tops from the bottom up.
+$conWrap.Controls.Add($conBody); $conWrap.Controls.Add($conHead); $conWrap.Controls.Add($bannerGap); $conWrap.Controls.Add($banner)
 $conTitle = New-Object System.Windows.Forms.Label
 $conTitle.Text = '>_  OUTPUT'; $conTitle.AutoSize = $true; $conTitle.ForeColor = $UI.ConHeadText
 $conTitle.Font = New-UiFont 9.5 'Bold' 'Consolas'; $conTitle.Location = New-Object System.Drawing.Point((P 12), (P 11))
