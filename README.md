@@ -31,17 +31,14 @@ Dragging the iPhone's DCIM folders in File Explorer is unreliable: the phone oft
 
 ## Getting started
 
-1. Download this repository (**Code › Download ZIP**) and extract it to a folder you'll keep, e.g. `Documents\iphone-to-pc-backup`.
-2. Open PowerShell in that folder: in File Explorer, open the folder, click the address bar, type `powershell`, press Enter.
-3. Create a Desktop shortcut (one time):
+1. Download this repository (**Code › Download ZIP**).
+2. Right-click the ZIP › **Extract All…** to a folder you'll keep, e.g. `Documents`. (Don't run it from inside the ZIP.)
+3. Open the extracted folder. GitHub ZIPs often extract as a folder inside a folder (`iphone-to-pc-backup-main\iphone-to-pc-backup-main`); keep opening folders until you see **Install iPhone Backup**.
+4. Double-click **Install iPhone Backup**. It puts an **iPhone Backup** shortcut on your Desktop for the app in that folder, and offers to open it. If Windows shows a security warning, choose **Run** (or **More info › Run anyway**).
+5. Plug in the iPhone, unlock it, tap **Trust** if asked.
+6. In the app, choose the **TO** folder (PC backup) and, optionally, the **THEN TO** folder (external drive), then click **Run all 3**.
 
-   ```powershell
-   $s = (New-Object -ComObject WScript.Shell).CreateShortcut("$([Environment]::GetFolderPath('Desktop'))\iPhone Backup.lnk"); $s.TargetPath = "powershell.exe"; $s.Arguments = "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File `"$PWD\iPhone Backup.ps1`""; $s.WorkingDirectory = "$PWD"; $s.IconLocation = "$env:SystemRoot\System32\imageres.dll,42"; $s.Save()
-   ```
-
-   Or open the app directly: `powershell -ExecutionPolicy Bypass -STA -File ".\iPhone Backup.ps1"`
-4. Plug in the iPhone, unlock it, tap **Trust** if asked.
-5. In the app, choose the **TO** folder (PC backup) and, optionally, the **THEN TO** folder (external drive), then click **Run all 3**.
+No shortcut wanted? Double-click **Start iPhone Backup** in the same folder to open the app. If you move the folder later, run **Install iPhone Backup** again.
 
 The full guide, with troubleshooting and how to delete photos from the phone safely, is in [`README - iPhone backup.html`](README%20-%20iPhone%20backup.html). The app's **Open guide** button opens it, and restores it from a built-in copy if it's ever deleted.
 
@@ -61,6 +58,8 @@ The scripts use the folders chosen in the app (saved in `iphone-backup-settings.
 
 | File | Purpose |
 |---|---|
+| `Install iPhone Backup.cmd` | Double-click: creates the Desktop shortcut (runs `install.ps1`) |
+| `Start iPhone Backup.cmd` | Double-click: opens the app without a shortcut |
 | `iPhone Backup.ps1` | The app (Windows Forms) |
 | `copy-missing-from-iphone.ps1` | Step 1: copy from the iPhone |
 | `verify-iphone-backup.ps1` | Step 2: check the PC backup against the phone |

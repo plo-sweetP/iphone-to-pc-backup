@@ -9,3 +9,7 @@
 !/verify-iphone-backup.ps1
 !/copy-backup-to-external-drive.ps1
 !/docs/
+!/install.ps1
+!/Install iPhone Backup.cmd
+!/Start iPhone Backup.cmd
+!/.gitattributes

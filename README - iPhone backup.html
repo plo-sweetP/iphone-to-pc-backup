@@ -134,7 +134,11 @@
 
 <section id="app" class="c-green">
   <h2><span class="badge">Easiest</span> The iPhone Backup app</h2>
-  <p>Open <b>iPhone Backup</b> from its Desktop shortcut (see below to make one). One window does everything, with no typing needed:</p>
+  <p><b>Install (one time):</b> extract the downloaded ZIP (right-click › <b>Extract All…</b>) to a folder you'll keep, open that folder, and double-click <b>Install iPhone Backup</b>. It puts an <b>iPhone Backup</b> shortcut on your Desktop. No PowerShell needed.</p>
+  <div class="callout">
+    Extracting a GitHub ZIP often makes a folder inside a folder (<code>iphone-to-pc-backup-main\iphone-to-pc-backup-main</code>). Open folders until you see <b>Install iPhone Backup</b>; that's the right one. If Windows shows a security warning for the installer, choose <b>Run</b> (or <b>More info › Run anyway</b>).
+  </div>
+  <p>To open the app without a shortcut, double-click <b>Start iPhone Backup</b> in the same folder. One window does everything, with no typing needed:</p>
   <ul>
     <li><b>Status:</b> green or red lights for the iPhone, the PC backup folder and the external drive (with free space). They update every few seconds.</li>
     <li><b>Where your photos go</b>, read top to bottom:
@@ -149,7 +153,7 @@
     <li>A colored banner shows the result: <span class="pass">PASS</span>, <b>NOT YET</b> or a problem.</li>
     <li><b>Output panel (right side):</b> a console showing live progress from each step. Use <b>Copy</b> to copy it and <b>Clear</b> to empty it. Make the window bigger, or drag the divider, to see more.</li>
   </ul>
-  <p><b>Make a Desktop shortcut</b> (one time): open PowerShell in the tool's folder (see <a href="#start">Before you start</a>) and run:</p>
+  <p><b>Prefer PowerShell?</b> This does the same as the installer. Run it from PowerShell <i>in the folder that contains <code>iPhone Backup.ps1</code></i> (see <a href="#start">Before you start</a>); run anywhere else, the shortcut won't work:</p>
   <div class="cmd">
     <div class="label">PowerShell: create the "iPhone Backup" Desktop shortcut</div>
     <button class="copy">Copy</button>
