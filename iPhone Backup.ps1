@@ -254,7 +254,8 @@ function Reset-Strip([string]$title) {
 }
 function Update-Progress($p) {
   if (-not $strip.Visible) { $strip.Visible = $true }
-  $verb =switch ($p.stage) { 'check' { 'Checking' } 'ext' { 'To drive:' } default { 'Copying' } }
+  $verb = switch ($p.stage) { 'check' { 'Checking' } 'ext' { 'To drive:' } default { 'Copying' } }
+  if ($script:run) { $script:run.Cur = if ($p.cur) { '{0} ({1})' -f $p.cur, (Format-Bytes $p.curb) } else { '' } }
   $row1.Left.Text = '{0} {1}  ({2} of {3})' -f $verb, $p.folder, $p.fi, $p.fn
   $tips.SetToolTip($row1.Left, ('{0} folder {1} ({2} of {3} folders)' -f $verb, $p.folder, $p.fi, $p.fn))
   if ($p.fbt -gt 0) {
@@ -274,7 +275,8 @@ function Update-Progress($p) {
     if (-not $r.P0) { $r.P0 = @{ T = Get-Date; D = $done } }
     else {
       $el = ((Get-Date) - $r.P0.T).TotalSeconds; $dd = $done - $r.P0.D
-      if ($el -gt 15 -and $dd -gt 0 -and $done -lt $total) { $parts += Format-TimeLeft (($total - $done) / ($dd / $el)) }
+      # Wait a minute before estimating: early files (a mix of small photos and big videos) give a poor guess.
+      if ($el -gt 60 -and $dd -gt 0 -and $done -lt $total) { $parts += Format-TimeLeft (($total - $done) / ($dd / $el)) }
     }
   }
   $row2.Right.Text = $parts -join $dot
@@ -500,7 +502,9 @@ $pollTimer.Add_Tick({
   Read-NewLog
   if ($script:run) {
     $el = (Get-Date) - $script:run.Start
-    Show-Banner 'run' ('{0}: running...   {1:hh\:mm\:ss}' -f $titles[$script:run.Key], $el)
+    $text = '{0}: running...   {1:hh\:mm\:ss}' -f $titles[$script:run.Key], $el
+    if ($script:run.Cur) { $text += "`nNow copying " + $script:run.Cur }   # a big video can take a few minutes
+    Show-Banner 'run' $text
   }
   if ($script:proc -and $script:proc.HasExited) {
     $pollTimer.Stop()

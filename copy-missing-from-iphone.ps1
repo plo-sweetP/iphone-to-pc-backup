@@ -48,7 +48,7 @@ function Send-Progress([int64]$partial = 0) {
   if (-not $ipbProgress) { return }
   '##IPB ' + (ConvertTo-Json -Compress @{ stage = 'copy'; folder = [string]$sub.Name; fi = $fi; fn = $plan.Count
     fd = $fd; ft = $item.Todo.Count; fbd = $fbd + $partial; fbt = $item.Bytes
-    od = $doneFiles; ot = $missing; obd = $doneBytes + $partial; obt = $missingBytes })
+    od = $doneFiles; ot = $missing; obd = $doneBytes + $partial; obt = $missingBytes; cur = $curName; curb = $curSize })
 }
 
 $missing = 0; $missingBytes = [int64]0; $copied = 0; $failed = 0; $already = 0; $redo = 0
@@ -112,6 +112,7 @@ foreach ($item in $(if ($DryRun) { @() } else { $plan })) {
     }
 
     Set-Content -LiteralPath $inProgressFile -Value $rel -Encoding utf8   # remembered in case this run is stopped
+    $curName = $f.Name; $curSize = $expected; Send-Progress            # shows which file is copying (big videos take a while)
     for ($attempt = 1; $attempt -le 3 -and -not (Test-Path -LiteralPath $out); $attempt++) {
       if ($attempt -gt 1) { Write-Log "  retry $attempt for $rel" }
       $target.CopyHere($f, 4 + 16 + 512 + 1024)   # no UI, no prompts, no folder confirms, no error UI
@@ -131,7 +132,7 @@ foreach ($item in $(if ($DryRun) { @() } else { $plan })) {
     }
     if (Test-Path -LiteralPath $out) { $copied++; [void]$copiedThisRun.Add(@($out, $expected, $rel)) }
     else { $failed++; Write-Log "  FAILED: $rel" }
-    $fd++; $fbd += $expected; $doneFiles++; $doneBytes += $expected
+    $fd++; $fbd += $expected; $doneFiles++; $doneBytes += $expected; $curName = ''; $curSize = 0
     Send-Progress
     if (($copied + $failed) % 50 -eq 0) { Write-Log "  progress: $copied copied, $failed failed" }
   }
