@@ -773,7 +773,8 @@ function Install-Update {
   elseif ($r.Digest -like 'sha256:*' -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $r.Digest.Substring(7).ToUpper()) { $problem = "The download didn't match GitHub's fingerprint." }
   if ($problem) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue; Show-Banner 'bad' "$problem Nothing was installed; try again."; Reset-UpdateButton; return }
   Show-Banner 'run' 'Installing the update. The app will open again in a moment...'; [System.Windows.Forms.Application]::DoEvents()
-  Start-Process -FilePath $file -ArgumentList '/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1'
+  # The setup log goes to %TEMP%\iPhoneBackup-update.log, handy if an update ever goes wrong.
+  Start-Process -FilePath $file -ArgumentList ('/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1 /LOG="{0}"' -f (Join-Path $env:TEMP 'iPhoneBackup-update.log'))
   $form.Close()
 }
 
@@ -850,6 +851,8 @@ $statusTimer = New-Object System.Windows.Forms.Timer; $statusTimer.Interval = 80
 $statusTimer.Add_Tick({ Update-Status })
 $form.Add_Shown({
   Set-Busy $false; Update-Status; $statusTimer.Start()
+  # Remove installers left over from earlier in-app updates.
+  Get-ChildItem -LiteralPath $env:TEMP -Filter 'iPhoneBackupSetup-v*.exe' -ErrorAction SilentlyContinue | Remove-Item -Force -ErrorAction SilentlyContinue
   # Quiet daily check for installed copies.
   if ($AppVersion -and $cbAutoUpdate.Checked) {
     $last = [datetime]::MinValue; [void][datetime]::TryParse([string]$script:lastUpdateCheck, [ref]$last)
