@@ -134,9 +134,10 @@
 
 <section id="app" class="c-green">
   <h2><span class="badge">Easiest</span> The iPhone Backup app</h2>
-  <p><b>Install (one time):</b> extract the downloaded ZIP (right-click › <b>Extract All…</b>) to a folder you'll keep, open that folder, and double-click <b>Install iPhone Backup</b>. It puts an <b>iPhone Backup</b> shortcut on your Desktop. No PowerShell needed.</p>
+  <p><b>Install (one time):</b> download <a href="https://github.com/plo-sweetP/iphone-to-pc-backup/releases/latest/download/iPhoneBackupSetup.exe"><b>iPhoneBackupSetup.exe</b></a> and double-click it. It installs the app for your user account (no admin password), adds Start menu and Desktop shortcuts, and checks that Apple's free <b>Apple Devices</b> app is installed, with a button to the Microsoft Store if it isn't. Remove it any time from <b>Settings › Apps</b>; installing a newer version keeps your saved folders.</p>
   <div class="callout">
-    Extracting a GitHub ZIP often makes a folder inside a folder (<code>iphone-to-pc-backup-main\iphone-to-pc-backup-main</code>). Open folders until you see <b>Install iPhone Backup</b>; that's the right one. If Windows shows a security warning for the installer, choose <b>Run</b> (or <b>More info › Run anyway</b>).
+    If Windows shows <b>"Windows protected your PC"</b>, click <b>More info › Run anyway</b>. The installer isn't code-signed yet, so new downloads get this warning.<br>
+    Using the ZIP instead? Extract it (right-click › <b>Extract All…</b>), open folders until you see <b>Install iPhone Backup</b> (GitHub ZIPs often have a folder inside a folder), and double-click it to make a Desktop shortcut for that folder.
   </div>
   <p>To open the app without a shortcut, double-click <b>Start iPhone Backup</b> in the same folder. One window does everything, with no typing needed:</p>
   <ul>
@@ -181,10 +182,10 @@
   </ol>
   <div class="callout">
     <b>Phone setting:</b> Settings › Apps › Photos › Transfer to Mac or PC › <b>Keep Originals</b>. This copies the original files unchanged, so the checks can compare exact sizes.<br>
-    <b>Windows:</b> install the <b>Apple Devices</b> app from the Microsoft Store for the iPhone driver.
+    <b>Windows:</b> install Apple's free <a href="https://apps.microsoft.com/detail/9NP83LWLPZ9K"><b>Apple Devices</b></a> app from the Microsoft Store for the iPhone driver. The installer and the app both check for it.
   </div>
   <p><b>Running the scripts by hand?</b> Open PowerShell <i>in the tool's folder</i>: in File Explorer, open the folder with the app and scripts, click the address bar, type <code>powershell</code> and press Enter. The commands below assume you're in that folder.</p>
-  <p>The scripts use the folders you chose in the app. If you've never opened the app, Step 1 and Step 2 use a folder called <code>iPhone Photos</code> next to the scripts, and Step 3 needs an external drive folder (choose one in the app, or add <code>-Dest</code>).</p>
+  <p>The scripts use the folders you chose in the app. If you've never opened the app, Step 1 and Step 2 use <code>Pictures\iPhone Photos</code>, and Step 3 needs an external drive folder (choose one in the app, or add <code>-Dest</code>).</p>
 </section>
 
 <section id="step1" class="c-green">

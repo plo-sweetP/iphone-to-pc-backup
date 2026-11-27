@@ -14,7 +14,7 @@ $cfg = Join-Path $PSScriptRoot 'iphone-backup-settings.json'
 $saved = $null
 if (Test-Path -LiteralPath $cfg) { try { $saved = Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json } catch {} }
 if (-not $Source -and $saved) { $Source = $saved.PcFolder }
-if (-not $Source) { $Source = Join-Path $PSScriptRoot 'iPhone Photos' }
+if (-not $Source) { $Source = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos' }
 if (-not $Dest -and $saved) { $Dest = $saved.ExtFolder }
 if (-not $Dest) { throw 'No external drive folder chosen. Pick one in the app (THEN TO), or add -Dest "X:\your folder" to the command.' }
 "PC backup folder:      $Source"

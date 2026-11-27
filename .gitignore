@@ -13,3 +13,5 @@
 !/Install iPhone Backup.cmd
 !/Start iPhone Backup.cmd
 !/.gitattributes
+!/installer/
+!/.github/

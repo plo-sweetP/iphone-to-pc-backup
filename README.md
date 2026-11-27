@@ -3,6 +3,10 @@ helper tool to get iphone photos and videos onto your PC
 
 A small Windows app (plus three PowerShell scripts) that copies **every photo and video** from an iPhone to a PC over USB, **checks that each file arrived intact**, and keeps a **second copy on an external drive**. It only ever copies. Nothing is deleted from the phone or the PC.
 
+### [⬇ Download iPhoneBackupSetup.exe](https://github.com/plo-sweetP/iphone-to-pc-backup/releases/latest/download/iPhoneBackupSetup.exe)
+
+Double-click it to install (no admin password needed). [All releases](https://github.com/plo-sweetP/iphone-to-pc-backup/releases)
+
 ![The iPhone Backup app](docs/screenshot.png)
 
 ```
@@ -27,19 +31,27 @@ Dragging the iPhone's DCIM folders in File Explorer is unreliable: the phone oft
 ## Requirements
 
 - Windows 10 or 11 with Windows PowerShell 5.1 (built in)
-- The **Apple Devices** app from the Microsoft Store (installs the iPhone driver)
+- Apple's free **Apple Devices** app from the Microsoft Store (it provides the iPhone driver). The installer checks for it and opens the Store page if it's missing; the app reminds you too.
 - On the iPhone: Settings › Apps › Photos › Transfer to Mac or PC › **Keep Originals**
 
 ## Getting started
 
-1. Download this repository (**Code › Download ZIP**).
-2. Right-click the ZIP › **Extract All…** to a folder you'll keep, e.g. `Documents`. (Don't run it from inside the ZIP.)
-3. Open the extracted folder. GitHub ZIPs often extract as a folder inside a folder (`iphone-to-pc-backup-main\iphone-to-pc-backup-main`); keep opening folders until you see **Install iPhone Backup**.
-4. Double-click **Install iPhone Backup**. It puts an **iPhone Backup** shortcut on your Desktop for the app in that folder, and offers to open it. If Windows shows a security warning, choose **Run** (or **More info › Run anyway**).
-5. Plug in the iPhone, unlock it, tap **Trust** if asked.
-6. In the app, choose the **TO** folder (PC backup) and, optionally, the **THEN TO** folder (external drive), then click **Run all 3**.
+1. Download **[iPhoneBackupSetup.exe](https://github.com/plo-sweetP/iphone-to-pc-backup/releases/latest/download/iPhoneBackupSetup.exe)** and double-click it.
+   - If Windows shows **"Windows protected your PC"**, click **More info › Run anyway**. The installer isn't code-signed yet, so new downloads get this warning.
+2. Follow the setup. If Apple Devices isn't installed, it shows a page with an **Open Microsoft Store** button; click **Get** there.
+3. Open **iPhone Backup** from the Desktop or Start menu.
+4. Plug in the iPhone, unlock it, tap **Trust** if asked.
+5. In the app, choose the **TO** folder (PC backup, `Pictures\iPhone Photos` by default) and, optionally, the **THEN TO** folder (external drive), then click **Run all 3**.
 
-No shortcut wanted? Double-click **Start iPhone Backup** in the same folder to open the app. If you move the folder later, run **Install iPhone Backup** again.
+It installs to `AppData\Local\Programs\iPhone Backup` and can be removed from **Settings › Apps**. Installing a newer version keeps your saved folders.
+
+<details>
+<summary>Prefer the ZIP? (no installer)</summary>
+
+1. **Code › Download ZIP**, then right-click the ZIP › **Extract All…** to a folder you'll keep. (Don't run it from inside the ZIP.)
+2. GitHub ZIPs often extract as a folder inside a folder; keep opening folders until you see **Install iPhone Backup**.
+3. Double-click **Install iPhone Backup** to put a Desktop shortcut for that folder, or **Start iPhone Backup** to just open the app. If you move the folder later, run **Install iPhone Backup** again.
+</details>
 
 The full guide, with troubleshooting and how to delete photos from the phone safely, is in [`README - iPhone backup.html`](README%20-%20iPhone%20backup.html). The app's **Open guide** button opens it, and restores it from a built-in copy if it's ever deleted.
 
@@ -53,7 +65,7 @@ From PowerShell in the tool's folder:
 | 2 | `powershell -ExecutionPolicy Bypass -File ".\verify-iphone-backup.ps1"` | Check every file on the phone is on the PC, same size. Ends with `RESULT: PASS` |
 | 3 | `powershell -ExecutionPolicy Bypass -File ".\copy-backup-to-external-drive.ps1"` | Copy new files to the external drive and check them (`-CheckOnly`, `-Dest "X:\folder"`) |
 
-The scripts use the folders chosen in the app (saved in `iphone-backup-settings.json`). Without that file, Steps 1-2 use an `iPhone Photos` folder next to the scripts, and Step 3 needs `-Dest`.
+The scripts use the folders chosen in the app (saved in `iphone-backup-settings.json`). Without that file, Steps 1-2 use `Pictures\iPhone Photos`, and Step 3 needs `-Dest`.
 
 ## Files
 
@@ -66,6 +78,8 @@ The scripts use the folders chosen in the app (saved in `iphone-backup-settings.
 | `verify-iphone-backup.ps1` | Step 2: check the PC backup against the phone |
 | `copy-backup-to-external-drive.ps1` | Step 3: copy to and check the external drive |
 | `README - iPhone backup.html` | Full guide with copy buttons for every command |
+| `installer/iPhoneBackup.iss` | Inno Setup script for `iPhoneBackupSetup.exe` |
+| `.github/workflows/release.yml` | Builds the installer and publishes a Release when a `v*` tag is pushed |
 
 Your own settings (`iphone-backup-settings.json`) and any notes or photos in this folder are ignored by git (see `.gitignore`).
 

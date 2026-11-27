@@ -13,11 +13,11 @@ param(
   [switch]$VideosOnly
 )
 # Folder to copy into: -Dest if given; otherwise the PC backup folder chosen in the app
-# (saved in iphone-backup-settings.json next to this script); otherwise "iPhone Photos" next to this script.
+# (saved in iphone-backup-settings.json next to this script); otherwise "iPhone Photos" in your Pictures folder.
 if (-not $Dest) {
   $cfg = Join-Path $PSScriptRoot 'iphone-backup-settings.json'
   if (Test-Path -LiteralPath $cfg) { try { $Dest = (Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json).PcFolder } catch {} }
-  if (-not $Dest) { $Dest = Join-Path $PSScriptRoot 'iPhone Photos' }
+  if (-not $Dest) { $Dest = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos' }
 }
 "PC backup folder: $Dest"
 
@@ -38,7 +38,11 @@ if ($recopy.Count) { Write-Log ("{0} file(s) flagged for a fresh copy (interrupt
 
 $shell = New-Object -ComObject Shell.Application
 $phone = $shell.Namespace(17).Items() | Where-Object { $_.Name -match 'iPhone' } | Select-Object -First 1
-if (-not $phone) { throw 'iPhone not found. Plug it in, unlock it, and tap Trust if it asks.' }
+if (-not $phone) {
+  $hasApple = (Get-AppxPackage -Name 'AppleInc.AppleDevices' -ErrorAction SilentlyContinue) -or (Get-AppxPackage -Name 'AppleInc.iTunes' -ErrorAction SilentlyContinue) -or (Get-Service -Name 'Apple Mobile Device Service' -ErrorAction SilentlyContinue)
+  if (-not $hasApple) { throw "iPhone not found. Windows needs Apple's free 'Apple Devices' app to see an iPhone: install it from the Microsoft Store (https://apps.microsoft.com/detail/9NP83LWLPZ9K), then plug in and unlock the phone." }
+  throw 'iPhone not found. Plug it in, unlock it, and tap Trust if it asks.'
+}
 $storage = $phone.GetFolder.Items() | Select-Object -First 1
 if (-not $storage) { throw 'iPhone found, but its storage is not showing. Unlock the phone (tap Trust if asked), then try again.' }
 

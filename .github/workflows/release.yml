@@ -1,0 +1,55 @@
+# Builds iPhoneBackupSetup.exe with Inno Setup and publishes it as a GitHub Release.
+# Runs when a version tag is pushed, e.g.:  git tag v1.0.0 && git push origin v1.0.0
+name: Build installer
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Inno Setup
+        run: choco install innosetup --no-progress -y
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $version = if ($env:GITHUB_REF_TYPE -eq 'tag') { $env:GITHUB_REF_NAME.TrimStart('v') } else { '0.0.0' }
+          $iscc = Join-Path ${env:ProgramFiles(x86)} 'Inno Setup 6\ISCC.exe'
+          $out = & $iscc 'installer\iPhoneBackup.iss' "/DAppVersion=$version" 2>&1
+          $out | ForEach-Object { Write-Host $_ }
+          if ($LASTEXITCODE -ne 0) {
+            # Surface the compiler errors as annotations so they're easy to find.
+            $out | Where-Object { "$_" -match 'error|line \d+' } | ForEach-Object { Write-Host "::error::$_" }
+            exit 1
+          }
+          Get-Item dist\iPhoneBackupSetup.exe | Format-List Name, Length
+
+      - name: Publish release
+        if: github.ref_type == 'tag'
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $tag = $env:GITHUB_REF_NAME
+          gh release view $tag 2>$null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag dist/iPhoneBackupSetup.exe --clobber
+          } else {
+            gh release create $tag dist/iPhoneBackupSetup.exe --title "iPhone Backup $tag" --notes-file installer/release-notes.md
+          }
+
+      - name: Keep the installer from manual runs
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: iPhoneBackupSetup
+          path: dist/iPhoneBackupSetup.exe
