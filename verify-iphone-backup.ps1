@@ -2,15 +2,32 @@
 # and that large videos on the PC don't end in a block of zeros (a sign of a cut-off copy).
 # Doesn't change any photos. If it finds bad copies, it lists them in _needs-recopy.txt
 # so the next run of copy-missing-from-iphone.ps1 copies them again fresh.
-param([string]$Dest)
+#   -SkipAAE        leave out .AAE edit files (use the same choice as Step 1)
+#   -SkipLiveClips  leave out Live Photo motion clips (same as Step 1)
+param([string]$Dest, [switch]$SkipAAE, [switch]$SkipLiveClips)
 # Folder to check: -Dest if given; otherwise the PC backup folder chosen in the app
 # (saved in iphone-backup-settings.json next to this script); otherwise "iPhone Photos" in your Pictures folder.
-if (-not $Dest) {
-  $cfg = Join-Path $PSScriptRoot 'iphone-backup-settings.json'
-  if (Test-Path -LiteralPath $cfg) { try { $Dest = (Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json).PcFolder } catch {} }
-  if (-not $Dest) { $Dest = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos' }
-}
+# The skip choices also come from the app's settings unless given on the command line.
+$saved = $null
+$cfg = Join-Path $PSScriptRoot 'iphone-backup-settings.json'
+if (Test-Path -LiteralPath $cfg) { try { $saved = Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json } catch {} }
+if (-not $Dest -and $saved) { $Dest = $saved.PcFolder }
+if (-not $Dest) { $Dest = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos' }
+if (-not $PSBoundParameters.ContainsKey('SkipAAE') -and $saved -and $saved.SkipAAE) { $SkipAAE = [switch]$true }
+if (-not $PSBoundParameters.ContainsKey('SkipLiveClips') -and $saved -and $saved.SkipLiveClips) { $SkipLiveClips = [switch]$true }
 "PC backup folder: $Dest"
+if ($SkipAAE -or $SkipLiveClips) { "Leaving out (same as Step 1): " + (@($(if ($SkipAAE) { '.AAE edit files' }), $(if ($SkipLiveClips) { 'Live Photo motion clips' })) -ne $null -join ', ') }
+
+# Files left out on purpose (must match Step 1's rule).
+function Test-Skipped([string]$name, $namesInFolder) {
+  $ext = [IO.Path]::GetExtension($name).ToUpper()
+  if ($SkipAAE -and $ext -eq '.AAE') { return $true }
+  if ($SkipLiveClips -and $ext -eq '.MOV') {
+    $base = [IO.Path]::GetFileNameWithoutExtension($name).ToUpper()
+    foreach ($photoExt in '.HEIC', '.JPG', '.JPEG') { if ($namesInFolder.ContainsKey($base + $photoExt)) { return $true } }
+  }
+  return $false
+}
 if (-not (Test-Path -LiteralPath $Dest)) { throw "PC backup folder not found: $Dest. Run Step 1 first, or choose the folder in the app." }
 
 $shell = New-Object -ComObject Shell.Application
@@ -37,13 +54,15 @@ $folderFiles = @{}; $totalFiles = 0
 foreach ($sub in $subs) { $list = @($sub.GetFolder.Items() | Where-Object { -not $_.IsFolder }); $folderFiles[$sub.Name] = $list; $totalFiles += $list.Count }
 
 $phoneFiles = 0; $phoneBytes = [int64]0; $ok = 0; $fi = 0
-$missing = @(); $sizeDiff = @(); $noSize = 0; $recopyList = @()
+$missing = @(); $sizeDiff = @(); $noSize = 0; $recopyList = @(); $leftOut = 0
 foreach ($sub in $subs) {
   $fi++; $fd = 0; $files = $folderFiles[$sub.Name]
+  $namesInFolder = @{}; foreach ($it in $files) { $namesInFolder[$it.Name.ToUpper()] = $true }
   Send-Progress
   foreach ($f in $files) {
     $phoneFiles++; $fd++
     if ($fd % 25 -eq 0 -or $fd -eq $files.Count) { Send-Progress }
+    if (Test-Skipped $f.Name $namesInFolder) { $leftOut++; continue }
     $s = $f.ExtendedProperty('System.Size'); if ($s) { $phoneBytes += [int64]$s } else { $noSize++ }
     $pc = Join-Path (Join-Path $Dest $sub.Name) $f.Name
     if (-not (Test-Path -LiteralPath $pc)) { $missing += "$($sub.Name)\$($f.Name)"; continue }
@@ -73,6 +92,7 @@ $pcAll = Get-ChildItem $Dest -Recurse -File | Where-Object { $_.Name -notlike '_
 "PC:     {0} files, {1:N1} GB  (in {2})" -f $pcAll.Count, (($pcAll | Measure-Object Length -Sum).Sum/1GB), $Dest
 ""
 "Phone files on PC with identical size: $ok"
+if ($SkipAAE -or $SkipLiveClips) { "Left out by choice (not checked):     $leftOut" }
 "Missing from PC:                       $($missing.Count)"
 "On PC but different size:              $($sizeDiff.Count)"
 "Phone didn't report a size (name only): $noSize"

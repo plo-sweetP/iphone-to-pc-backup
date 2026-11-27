@@ -5,21 +5,41 @@
 #   (verify-iphone-backup.ps1) found with the wrong size (_needs-recopy.txt).
 #   The old version is moved into "_replaced-old-copies" first, never deleted.
 #
-#   -DryRun      only report what would be copied, copy nothing
-#   -VideosOnly  only consider .MOV/.MP4/.M4V files
+#   -DryRun         only report what would be copied, copy nothing
+#   -VideosOnly     only consider .MOV/.MP4/.M4V files
+#   -SkipAAE        skip .AAE files (iPhone edit instructions; Windows can't use them)
+#   -SkipLiveClips  skip Live Photo motion clips (a .MOV with the same name as a photo)
 param(
   [string]$Dest,
   [switch]$DryRun,
-  [switch]$VideosOnly
+  [switch]$VideosOnly,
+  [switch]$SkipAAE,
+  [switch]$SkipLiveClips
 )
 # Folder to copy into: -Dest if given; otherwise the PC backup folder chosen in the app
 # (saved in iphone-backup-settings.json next to this script); otherwise "iPhone Photos" in your Pictures folder.
-if (-not $Dest) {
-  $cfg = Join-Path $PSScriptRoot 'iphone-backup-settings.json'
-  if (Test-Path -LiteralPath $cfg) { try { $Dest = (Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json).PcFolder } catch {} }
-  if (-not $Dest) { $Dest = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos' }
-}
+# The skip choices also come from the app's settings unless given on the command line.
+$saved = $null
+$cfg = Join-Path $PSScriptRoot 'iphone-backup-settings.json'
+if (Test-Path -LiteralPath $cfg) { try { $saved = Get-Content -LiteralPath $cfg -Raw | ConvertFrom-Json } catch {} }
+if (-not $Dest -and $saved) { $Dest = $saved.PcFolder }
+if (-not $Dest) { $Dest = Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos' }
+if (-not $PSBoundParameters.ContainsKey('SkipAAE') -and $saved -and $saved.SkipAAE) { $SkipAAE = [switch]$true }
+if (-not $PSBoundParameters.ContainsKey('SkipLiveClips') -and $saved -and $saved.SkipLiveClips) { $SkipLiveClips = [switch]$true }
 "PC backup folder: $Dest"
+if ($SkipAAE -or $SkipLiveClips) { "Skipping: " + (@($(if ($SkipAAE) { '.AAE edit files' }), $(if ($SkipLiveClips) { 'Live Photo motion clips' })) -ne $null -join ', ') }
+
+# Files left out on purpose (Step 2 leaves out the same ones).
+function Test-Skipped([string]$name, $namesInFolder) {
+  $ext = [IO.Path]::GetExtension($name).ToUpper()
+  if ($SkipAAE -and $ext -eq '.AAE') { return $true }
+  if ($SkipLiveClips -and $ext -eq '.MOV') {
+    # A Live Photo is a photo plus a short .MOV with the same name (IMG_1234.HEIC + IMG_1234.MOV).
+    $base = [IO.Path]::GetFileNameWithoutExtension($name).ToUpper()
+    foreach ($photoExt in '.HEIC', '.JPG', '.JPEG') { if ($namesInFolder.ContainsKey($base + $photoExt)) { return $true } }
+  }
+  return $false
+}
 
 $videoExt = '.MOV', '.MP4', '.M4V'
 $runStart = Get-Date
@@ -55,7 +75,7 @@ function Send-Progress([int64]$partial = 0) {
     od = $doneFiles; ot = $missing; obd = $doneBytes + $partial; obt = $missingBytes; cur = $curName; curb = $curSize })
 }
 
-$missing = 0; $missingBytes = [int64]0; $copied = 0; $failed = 0; $already = 0; $redo = 0
+$missing = 0; $missingBytes = [int64]0; $copied = 0; $failed = 0; $already = 0; $redo = 0; $skippedAAE = 0; $skippedLive = 0
 $copiedThisRun = New-Object System.Collections.ArrayList
 $stillBad = New-Object System.Collections.ArrayList
 
@@ -67,10 +87,12 @@ foreach ($sub in ($storage.GetFolder.Items() | Sort-Object Name)) {
   if (Test-Path -LiteralPath $destDir) { Get-ChildItem -LiteralPath $destDir -File | ForEach-Object { $have[$_.Name.ToUpper()] = $true } }
 
   $todo = @(); $replace = @{}
-  foreach ($f in $sub.GetFolder.Items()) {
-    if ($f.IsFolder) { continue }
+  $phoneItems = @($sub.GetFolder.Items() | Where-Object { -not $_.IsFolder })
+  $namesInFolder = @{}; foreach ($it in $phoneItems) { $namesInFolder[$it.Name.ToUpper()] = $true }
+  foreach ($f in $phoneItems) {
     $ext = [IO.Path]::GetExtension($f.Name).ToUpper()
     if ($VideosOnly -and $ext -notin $videoExt) { continue }
+    if (Test-Skipped $f.Name $namesInFolder) { if ($ext -eq '.AAE') { $skippedAAE++ } else { $skippedLive++ }; continue }
     $key = $f.Name.ToUpper()
     if ($have.ContainsKey($key)) {
       if (-not $recopy.ContainsKey(("{0}\{1}" -f $sub.Name, $f.Name).ToUpper())) { $already++; continue }
@@ -165,6 +187,8 @@ if (-not $DryRun) {
 
 ""
 Write-Log ("Already on PC (skipped): {0}" -f $already)
+if ($SkipAAE) { Write-Log ("Left out by choice:      {0} .AAE edit files" -f $skippedAAE) }
+if ($SkipLiveClips) { Write-Log ("Left out by choice:      {0} Live Photo motion clips" -f $skippedLive) }
 Write-Log ("Missing from PC:         {0} files, {1:N2} GB" -f $missing, ($missingBytes/1GB))
 if ($redo) { Write-Log ("  (includes {0} re-copied fresh)" -f $redo) }
 if (-not $DryRun) { Write-Log ("Copied: {0}   Failed: {1}" -f $copied, $failed); "Log: $log" }

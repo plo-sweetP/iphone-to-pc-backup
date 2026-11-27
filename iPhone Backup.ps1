@@ -30,12 +30,15 @@ trap {
 $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $settingsFile = Join-Path $here 'iphone-backup-settings.json'
 # Defaults for a first run: "iPhone Photos" in your Pictures folder, and no external drive folder yet.
-$settings = @{ PcFolder = (Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos'); ExtFolder = '' }
+$settings = @{ PcFolder = (Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos'); ExtFolder = ''
+               SkipAAE = $true; SkipLiveClips = $false }   # skip iPhone edit files by default; keep Live Photo clips
 if (Test-Path -LiteralPath $settingsFile) {
   try {
     $j = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
     if ($j.PcFolder)  { $settings.PcFolder  = $j.PcFolder }
     if ($j.ExtFolder) { $settings.ExtFolder = $j.ExtFolder }
+    if ($null -ne $j.SkipAAE)       { $settings.SkipAAE       = [bool]$j.SkipAAE }
+    if ($null -ne $j.SkipLiveClips) { $settings.SkipLiveClips = [bool]$j.SkipLiveClips }
   } catch {}
 }
 $scripts = @{ copy = 'copy-missing-from-iphone.ps1'; verify = 'verify-iphone-backup.ps1'; ext = 'copy-backup-to-external-drive.ps1' }
@@ -83,7 +86,7 @@ function Add-Card($y, $h, [string]$title) {
 # ---------- window ----------
 $form = New-Object System.Windows.Forms.Form
 $form.Text = 'iPhone Backup'
-$form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 584))
+$form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 610))
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $UI.Bg; $form.Font = New-UiFont 9.5
 
@@ -173,7 +176,7 @@ $lblOnlyPc.ForeColor = $UI.Muted; $lblOnlyPc.Font = New-UiFont 8.5 'Italic'
 foreach ($b in $btnPcBrowse, $btnPcOpen, $btnExtBrowse, $btnExtOpen) { Set-ButtonStyle $b $UI.Text $UI.Card $UI.Line 9 }
 
 # --- actions ---
-$cardActions = Add-Card 430 122 'ACTIONS'
+$cardActions = Add-Card 430 148 'ACTIONS'
 $btnCopy   = Add-Ctl $cardActions 'Button' 14 34 178 42;  $btnCopy.Text   = '1  Copy from iPhone'
 $btnVerify = Add-Ctl $cardActions 'Button' 200 34 150 42; $btnVerify.Text = '2  Check backup'
 $btnExt    = Add-Ctl $cardActions 'Button' 358 34 196 42; $btnExt.Text    = '3  Update external drive'
@@ -187,6 +190,15 @@ Set-ButtonStyle $btnStop   $UI.Red    $UI.Card       $UI.Red
 $cbPreview = Add-Ctl $cardActions 'CheckBox' 16 86 700 24
 $cbPreview.Text = "Preview only: show what would be copied, but don't copy anything"
 $cbPreview.ForeColor = $UI.Text
+$cbSkipAAE = Add-Ctl $cardActions 'CheckBox' 16 112 330 24
+$cbSkipAAE.Text = 'Skip .AAE edit files (Windows can''t use them)'
+$cbSkipAAE.ForeColor = $UI.Text; $cbSkipAAE.Checked = $settings.SkipAAE
+$cbSkipLive = Add-Ctl $cardActions 'CheckBox' 360 112 386 24
+$cbSkipLive.Text = 'Skip Live Photo motion clips (saves space)'
+$cbSkipLive.ForeColor = $UI.Text; $cbSkipLive.Checked = $settings.SkipLiveClips
+$tips.SetToolTip($cbSkipAAE, ".AAE files are tiny notes about edits made in the iPhone's Photos app.`nOnly Apple's Photos app can use them; your photos are copied either way.`nStep 2 leaves out the same files, so it can still say PASS.")
+$tips.SetToolTip($cbSkipLive, "A Live Photo is a photo plus a 2-3 second video with the same name`n(IMG_1234.HEIC + IMG_1234.MOV). Tick this to copy only the photo.`nRegular videos are always copied. Step 2 leaves out the same clips.")
+foreach ($cb in $cbSkipAAE, $cbSkipLive) { $cb.Add_CheckedChanged({ Save-Settings }) }
 $tips.SetToolTip($btnCopy,   "Copies photos and videos from the iPhone into the PC backup folder.`nSkips files that are already there. Never deletes anything.")
 $tips.SetToolTip($btnVerify, "Checks that every file on the iPhone is in the PC backup folder`nwith the exact same size. Read-only.")
 $tips.SetToolTip($btnExt,    "Copies new files from the PC backup folder to the external drive folder,`nthen checks every file. Never deletes anything on the drive.")
@@ -336,7 +348,10 @@ Show-Banner 'idle' 'Ready. Plug in and unlock the iPhone, then click Step 1 (or 
 # ---------- helpers ----------
 $shell = New-Object -ComObject Shell.Application
 function Save-Settings {
-  try { @{ PcFolder = $tbPc.Text.Trim(); ExtFolder = $tbExt.Text.Trim() } | ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8 } catch {}
+  try {
+    @{ PcFolder = $tbPc.Text.Trim(); ExtFolder = $tbExt.Text.Trim(); SkipAAE = $cbSkipAAE.Checked; SkipLiveClips = $cbSkipLive.Checked } |
+      ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8
+  } catch {}
 }
 function Format-Size([double]$b) { if ($b -ge 1TB) { '{0:N1} TB' -f ($b / 1TB) } else { '{0:N0} GB' -f ($b / 1GB) } }
 function Get-Root([string]$path) { try { [IO.Path]::GetPathRoot($path) } catch { $null } }
@@ -383,7 +398,7 @@ function Update-Status {
 }
 function Add-Log([string]$s) { $tbLog.AppendText($s) }
 function Set-Busy([bool]$busy) {
-  foreach ($c in $btnCopy, $btnVerify, $btnExt, $btnAll, $btnPcBrowse, $btnExtBrowse, $tbPc, $tbExt, $cbPreview) { $c.Enabled = -not $busy }
+  foreach ($c in $btnCopy, $btnVerify, $btnExt, $btnAll, $btnPcBrowse, $btnExtBrowse, $tbPc, $tbExt, $cbPreview, $cbSkipAAE, $cbSkipLive) { $c.Enabled = -not $busy }
   $btnStop.Enabled = $busy
 }
 function Q([string]$s) { "'" + ($s -replace "'", "''") + "'" }
@@ -402,6 +417,16 @@ function Select-Folder($tb, [string]$desc) {
 $script:proc = $null; $script:run = $null; $script:queue = @(); $script:stopped = $false; $script:runAll = $false; $script:allOk = $true
 $pollTimer = New-Object System.Windows.Forms.Timer; $pollTimer.Interval = 500
 
+function Get-StepArgs([string]$key, [string]$pc, [string]$ext, [bool]$preview) {
+  # Steps 1 and 2 get the same skip choices, so Step 2 doesn't report skipped files as missing.
+  $skip = $(if ($cbSkipAAE.Checked) { ' -SkipAAE' } else { ' -SkipAAE:$false' }) + $(if ($cbSkipLive.Checked) { ' -SkipLiveClips' } else { ' -SkipLiveClips:$false' })
+  switch ($key) {
+    'copy'   { $a = "-Dest $(Q $pc)" + $skip; if ($preview) { $a += ' -DryRun' } }
+    'verify' { $a = "-Dest $(Q $pc)" + $skip }
+    'ext'    { $a = "-Source $(Q $pc) -Dest $(Q $ext)"; if ($preview) { $a += ' -CheckOnly' } }
+  }
+  $a
+}
 function Start-Step([string]$key) {
   $pc = $tbPc.Text.Trim(); $ext = $tbExt.Text.Trim()
   $scriptPath = Join-Path $here $scripts[$key]
@@ -419,11 +444,7 @@ function Start-Step([string]$key) {
   }
 
   $preview = $cbPreview.Checked
-  switch ($key) {
-    'copy'   { $a = "-Dest $(Q $pc)"; if ($preview) { $a += ' -DryRun' } }
-    'verify' { $a = "-Dest $(Q $pc)" }
-    'ext'    { $a = "-Source $(Q $pc) -Dest $(Q $ext)"; if ($preview) { $a += ' -CheckOnly' } }
-  }
+  $a = Get-StepArgs $key $pc $ext $preview
   $log = Join-Path $env:TEMP ('iphone-backup-{0}-{1:yyyyMMdd-HHmmss}.log' -f $key, (Get-Date))
   $L = Q $log
   $cmd = "try { & $(Q $scriptPath) $a *>&1 | ForEach-Object { Add-Content -LiteralPath $L -Value ([string]`$_) -Encoding UTF8 } } " +
@@ -554,80 +575,89 @@ function Stop-Running {
 # Used by "Open guide" if "README - iPhone backup.html" is missing from this folder.
 # (Compressed copy of the guide as of 2026-11-26.)
 $guideBackup = @'
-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
+H4sIAAAAAAAEANVcW3MbR3Z+96/owI4JZAkQF5ISQYoORdGy1rqwTMqqdZxyGpgGMMvBzOz0QCCypap9ymsq2YdUpVK1edr3PCWVx/wU/4HsT8h3zumeCwBK
+ol1JVda1EjnTffr0uX7ndI9O/ixIxvkqNWqWz6PTT07oLxXpePqoYeIGPTA6wF9zk2s1nunMmvxRY5FP2g8b/nGs5+ZR421olmmS5Q01TuLcxBi2DIN89igw
+b8OxafMvuyqMwzzUUduOdWQe9YhIHuaROQ0vZ0ls1GM9vlmk6ukiDMzJnrz65MTmK/pbqWGWJLn6LX5Sqt0eTYfq08nh5MHk6Bi/jnUW0AP+Hz3IzW2OB72g
+Pxh06cF8kRsachAcHj54QE+iMDZ4YAbm0IyPHd1xEhgh3uv2DnpMi585ghgbTB740aNoQST6B4cDMzr2T9o2mfDYh4a4cWOnmTEx0T142B0Ex/5JMfhwUmFD
+z0cmw9PR/sGgyzvkJ37wJJgMTN8Pznhjo6PeuDc+9k/KoUYb7Ye+DZPI0OPDoP8wYMLyqBjeM6Mqz3qFh/sPDg4Oj479k4JlM+lNDmjsO/z/L+cmCLVqppmZ
+mMxCalEChsczM4eMAp3dtJz2qposdNmd9AY9XdFl70Fv3D+o6BKiPzKTqi6PtB6M+hVd9vWgt989LiiX2uzqbtAbvE+bFX0+0LpPZrSmz57uH1Spe43u68A8
+7G5otLff172gHO51OhmNJv39DZ32g/5+r18OF61OHj6AIDa02je9w95hObjQ6+jwaCweUNdrf9AbD3SVd9asfjDqjiYbmu2Z/v7A7fSd0+9fqN+qUXLbtuHf
+hjFEOkqyANzj0TG/HyXByil1rrNpCMlAJiM49TRLFjE281ZnTdJ261ixcfgnpIyWLDZBABmq3mF6u9frHKrGlZkmRr1+1thVdmVzM28vwl3V1mkaQS38BG90
+bNvWZOHE22JnmekU/M71rUSfoXp42E3BacGa0os8OVapDgLezqCf3vLC6nA/dVuiCGgypkOzsNc8T+ZD1X9YjOjhLTFNYoHpDHgRssb2zITTGW2m068u21XF
+5I5djDC9Jgs27dZxVYQ8dBIly5KRPElFSscqCG0akS4nkcGv9Gebdj9U9Oex0lE4jdshBGWHaozgbLJjNaX3zEeF995+8WDpeD/s1ta3qY47UDgYKeRGEuv1
+aaYziEwH4cI68pvqJ+9u+cFYFNNtEoWBe02ia22sqbOMt79VVO8+weBYv8X7Dwmj3LeXbx8Kg05KjRIh7eyYDLMdmHGS6TxMMDpGnvoomW2Khwmuiejo6KgU
+3J2yuFOG252o3EQnoDBbCiWM2TBHUTK+OVbeL4gDb6sPt+jxoPvnXlztzG2Rhr01WR4ilbfZwph7pwtrxiQuJ8SfagKOjchMZMXaGD0mU25tlapYY6EB1nC/
+Xyq9dOOu6OVdhedZfz2G4T+hWFE7z1y3trs9rcfDa+qqbIBtfaSDqXFLV+2rv2FfD8i+ENlzSh2pHvMmO919Mz8Wg80zxMNJkmGHizQ12Vhbc3yHKoQNDvvr
+BuU5rIRICPJoi4WIGfudjDlnYrXfKk+kCP140ZJcVlm4+tZz4ihxPt1GiV+0ju+gVKbhkpSkwy2k5EXreDupShYtaXHe3sYWv7iTrTLdl6SQ09VWWWUc2+6S
+lYcCVVHp1VZC9OJuoRdZ3wfStMgyHA58AlpEuyqJNt8543BuKm5G46OwMna/pEPoq2rmEz0PI7jQeRLDv7XdVY1zjQqBoOSLJE6Q+Bdhe46fyNbNrip+rDlk
+56gP+7/DyKt7LIyZos7htnDnTZnFOg8cs2liQ8kBmYmQDd6arYFZ8Oa6KxWQ846AVUMm5PKMnDbC46fdbrd0M7DWifTIRHdFDcfCpw9HRwf6QWXrpLqe00lN
+CTW4tQmqaEmg+02Qt0lZ8mKCHEFJvH07dHBrOUN85LAFNkGrLXl5ib22R5nRN8CV9BeSSlRDhPuMCA9+ip2ssy8mWNOe5PViG91CeGE8gwjymq0Vz4Rqkq42
+bESPwCTgCSJy4hFHtpFiZaFFZmmlNAk5Y7w3UO/6WrO0sE+54BUpAXqoHkXpuxWpPgK5PahGc2xvOCNFEtANo5zYHvFeYmNts9fptSqSAOSI14VbVLwfXSV6
+qRZ79MXhu/es4quwd853kzS3VfQzzULwQH/CFed4BkME/cU8xpapUHDNC9Wb+Lx9WFhy4Zzdits4Zzso8DzQUJQs8juBTz3bbsPLZXjqbq4tgcFrJtXW+uKj
+hg1qoccnSgHU4W0lKvsQ4EO4h0WyalHeuYcYG2g7M1uBeng7hE/m7fEsjAKuE2uTtyzSrbA0G9SLKClsqgCsqMgmSZKzKW6tBKo0BjSF8ZDDpx6RVUuoEvY7
+wrokXXNzb7aVgvKACkrf0vDWdod5sUlJIX2y5zpaJ3uuwUaFM/4KwrdqDCnaRw0Kio3TT6QFZzLqfp3Meqd/+sPv/025Zhn+zBP1uZ4jen4bBiZx7TNQ7fH4
+1BNDkdk4PSd/MvDilUp5po6hSJ43yZI5fvWE6Z16E8ZBsrTq8nxXwTXHNyqf6VwZPZ5REDAKBRlSYAAh5XqMsJTPgNNujEkxGVA6AXV2YSBqkIYWTBbrSAU0
+q6Oe5XgRCUM0LjS2o14m+QwWokKrAgPMBerMGkgTz2AtyfiXy/POyV7Km6zIjPJM45SVcUI1o3+OcrXhOowQPV6c1l5zZdk4/fHv/lFd5WC/p/CjG3gHsctz
+du1FCqOJoJ6PITv4MNmLmpDqtGmve9istxqyiU9OUOXxG61miKaPGp/qFGZTo4wKsKHY4LBKGY8qJSMmyBrXEC0InOzpOlGb6yy/D1lG+QXZxwaliFGrZKGY
+0hb6Ju3dh76EtGIBURshyHS1lXj/PsRdNVCn3gd18oIN8t6wf7p4xDqGqq79jYXI6ezP2ccb8l/yHqYE/91cI8f8UWTus4rUO6UJCQU7QzCFK2+sIH59nwWo
+CirIP6HpFCKsnphIlH2yx17wyYkv4MMA3gc/8ORdEdmQINqvr81VN1xPW4Sg3C2jyBPqZxLsF5jMgfX0ZHT6LIYxR5FqcsgM56Y1PNkbnSpEzThKdFBuepbn
+qR3u7U3DfLYYAb7M99IoadulMfnlXsiRDcmonaJu5sX2UGAYlOx2j3KIzfc8zT3hSVi6Mvki7ZhbkubodOsbYohkxLE+YM20x1GIYB7mHIND2YRlu8AWEXMy
+ctRMLSzlwvEYmshVM0ZKCOZhrAhyEFRv7eJBYBHa4NBqbuIFr/HE2BukVQX9Z/l4kQOk02NOIFYyyBk1bncsIrsxCozz75hI50SWJUh8IAU43kywq5aQHNLK
+aAHkEFN+InZfhOMsISAFJii+hBPsChPjHeztGzMHYqUHOl6xeiSVYEFIh0zIqh9/95/EDS967Jcj49IqNktsH7nJkkFRVrMiFqsp50lkttuSkAOALg89mxSJ
+FCLBn1i/4Z+kGQDHmLIck748bxAnSLesIYx8wduKJwmz+s2CMulqqVc0rCM26mSUyb65sAH8mcZE1CAr24T2UhilVVNDQQDiXeosxmY7J6NMeH1tae8k2e+e
+XTJlpJkvKCxlSPAkyiaDfmdBxBJ49K/PoujH3/2ROINpJCmwgBOSggGFkUR/0bj3nJqDseabT8P8q8WIGLAKmgWVGQQOhQgx4gqIpfi9tbvNsslA5vqGhq3b
+I9s3m6EQ6JRplf36OhHevTuQ4RGc1wWF3fpqZE/sApubCYWM1XOfyjvqFYYsWf0ggyDMeIxBjzNyOFq+SkkRsTGBCYbexBaRQw1ReCqL5igZeCFpkWFj1EmK
+SEXW7dMHsV2HmuqohWVHL+rgTDWZE/ZPLp9bbGsrtUgDhCOHISewKoF55AZgqsrdG+BmI1bNWBNml4hto7IPqCImHblCwB1IFTus0Pnym1cvaN6wspeO+pKy
+A3cT5pr7z8CRS0KfYY64kkaL6ZRxKe9vEVOv26Duy4kpDIgdygQHY6Qpayr8V9a+flWuvCE5ikLkRIjlKSoPaNZBR4GyFXaJIxFBgbetIk7uWPWri5equrTZ
+hgk7HlJWltvgkXWgbR2O11Y92Stl/orQOI0g0RSou6wIZIkv1K/gx79e2Jztk58WsiqYO2exFgGAzQmjHgMQW+OixLGYBzRAcZ/QCGxjbghNiPJOKJaduuwo
+O2tbF7o7v7ZJfLLHI8DIbe45hM9uWuMZwwLnLPi9x0BRNunLArJNvOoLynOSLB4P1Gtn+2sYjd7D0zCEozOC2sD7Pte/HQkQiUSEsY7HxiXbbBHHDGSgyE2W
+LzNDVyq4RhK+JX0sKXQtkwVK7JER7QdFkPLaQ5JgC98ke3UTpqpzdnahUMvmAgQl8MKgRytUXRO9iPIW26of/5zsTorNecIAC6Ev9fMmk+rEoQJwwXAwZD3Q
+BGvOXvvylh9VYiON4kwFliAiiCSEIK1eqcuzqyvMpbSxjoO3o9m1LZ9JJQ8ZjXQcwydEiix/Y8HwsF6FEbpBdYdVHRBk7b98da1+dXHNG06oQYDEjQww35Tv
+q0WOcACQFJvIZUtFCctBw3Jdzw+jmdQVz5ouz1iAdmaTNBmR6BMhyubK5TebDNI1u57UPEQ8kXqbIQ9r7xzSzvw7M0/zFcO+F5QaiRWXiEYh4mXGdhxkWhAA
+MiLYxkPMpKw9T2oBq7DSBLnHWuwmE3tA5iLogfhsJP/4HS1n3DNg3sn2rUQ3SV2YToCPtSmxa2Ro+86+k0wAJH5sOm1jg08ftySt8VlThcRyxiLEQh44xgog
+OpyTAycTHsOAkA4sik35WCjg/pJ7k+oyAQy8mpko+oK3d00xnxN3Yb3aBXsPxDqM00Knr5KAOglPHSJwe2QYQh1Hjck+3FVRRCe1PRfkTvZCOJutOYKryrdV
+161jkjGjRc4CCDoOAxRAaJkQXgSUvxluQ7HzwHdSKk/5rAH+UWxqqMZI6LmYU6PGfGMDexU4C0QdkverwW4b3pL5jRuWZtg6C+Azqx6p5kuzbL8a/RqgWbXP
+k7n78c3VOAvTvMMstTrnzNKVW7XZ+Kz5Vxfx2zBLYpQp+V8Ph09N/iWr4FLns+aO43On1fq+Lv4ovmlAkp/ZzrXOgJtpOLhopLR/S4tx9cUjzrLpgsgTm432
+ywSuwV2y9sWtAReImpcJAONKPV5x17Z9dX2m2lIJXFHlq74KgwC+0P6Spv1N47PLN0++3zCHv2nIcm+gN3jIkzCDABLAMaxKM+TtM1jV82TMNxb4jYnfDq/4
+qsw3qMu/lx8H/e/hE3B9YztBFO3u92X2FUJ0s1UYHulgDSW/yuooOWA2otWGzTuDz5MkooqPhf6zzK267M+yp1KHH1ARq6PR2VRF424J3VkOElSiEDKlC44U
+rwhnULxMfWVTghiEm2cTQZlsSaFUC74zultXAVfZviJ5RW+mcomSS1ukJNTiEnF5aVp3q3aYEFG2lCvWq6OZxFXwbSIuYco4KJgaUGBGFEC6VJuUycio0p9Z
+b9VIHCubNRTP39ur4faG79Rshj/XpEkqBdMlaoIqng3jAtH63sLrq8cAH0jra2nuNdcPlRY0bQ8rraQGMGqWYPd2TIkMdZJOWcnZgnpJBAS5KaHtzXqV9DV1
+yvHK1yeV1MXJqZkvuD5XZ6hz2s+JB8JakGdqW5WsJdt8r8nJnh12FiSy0QPhHy6lUKEfr/kGCWWpBIBhTDkYsnI1P/P+CvAmBBS2vhvB5VBRjiTutcNni3gM
+w5iS3VoRvesJEeCjKooKAHNLnQQ6vbFlW4LKSWmYDB20lu5BvY+03muDT9jO3HeIuOcWGGTaaO/o5eXDwfM3zy+/O/qaO2cbDSjpmFEzzJdB662menUtxUC2
+3pHx1TVRQqk7c8coNHfTtaSCiH0HxnJGs96fBH2wW29FFDUXJqxAZ1eKQ9fFbUoIOKvEC+fpbPjV+OEW9Q0ofhUEHuDtKr4qvh4+fRVGBFIeexHnXhgQ+xwv
+fLyAeSJJkq/ucGOr1onxacGFGSeAhTUVnrkJRzWjNT56UbCkQElEAZZjjpG0VVNIf9cX58SjK0SIrmzlMhzD1Yz9vnqsZt22dss5A6547eZhlpdnU7oJSgJM
+uTiVDEHgVms/4S4z/9z6YGCkY5H7dLFlnz40cpVL3T/XgJCjQmlBFGHy/llYNbdZXet/PR37TEzk2vPQUruyTS7alibBB5JytYF2LnGKTyAlPrElIgYRKHaB
+HfFuZVAvnUXUtFq1XTVS1JvKojpOXUSjRn3GhQ2/+s0CHrQW8R/rwAdIasJOwluz1sUaUrrQUsYtUVhYwNJUCiC+GZItUsn8mTfjibTCBCEUDr0E1p1yHBXQ
+zx0S5wPUFncROgqKDjcnRFHFD5lJIz02QRsDZNO26uSVGM+rIv7aGfc5Kse3VaTiuiTxHce4VRF9ybKdJsLPHLXRrPB81hBENZ6VhHaV6Uw7jvF+t3/Y6/+g
+PbOPENPHip5udAWiZKqabrtsTnjQ/jzKj6nJ8/k0P+7kt4WX0n6k7R8WhlHrtN1RQ75KyYgRJQy1yF2/hCKBwx6GkNbEVckcJ1vbsDFdK/Bu6UJItkKu8JbO
+vs7duyi0OXeI4JTOP47FmFzLs1M7fhZifHPA0vxNgjzXtSybnRevvlV7qvPicr+1jRAFNtV4Mvz+Kika3o0aTepYaBQLE+AKumWzRY4bR93vCY39SmiUs84P
+x8Z+ERsrVxqKHry/0/D/ODi+pVteq3atbXqvwMhIjM+pWC7S1yXiNQcuQg3pcMUfgXFwKBHcms+dV04AI6qmvV0tjQRd6kkQwMXy+VKv1qY/SYycbzGI5DM9
+SWodVQmr3NIkuEEhmLyh2kn+gdN3G5UqtcFL/y4AaTVKlkFurvRUh/Gmj9+JuAm+0FUo/gaEuh/UraVu5pZW4zcXV6+fXw9VpeVYIt9nXDtgpl3rQu5yd8eD
+GmLPdRDFxjsf4UDFtYX71F0Mg7wHuY74ljOKMRtzcVZ+NqHUeMV1o2Cw/i6f0vh4ujadRtD+qPTdesL6szxx6CIiYJFrPLPkBJuXoeD/Fs244w0Uel4Wbbkn
+9dMgTbG5soLZOB3ySWjr8dJGp/dlJaFbSt90HXSZhTk3Y73IqD8uMne3vF7RmZtHTAKj5BhOPNSgoNIRQbf6gteFRqw/bSRpIdCU8YXNhE55kZwB3+ngtBJX
+KGe7iPJez91MrhyotqdDMUpXuX44s0pCvBjWW0fvT4l3VBaMcsJJKVpCkFbuKbgPQVqb2fOOIPWz49MHQosc0NwrN38dJ0sfV7Yd7LhYsnYG3vnq4tn5sHrM
+LG0z3xlozMLpTJnJJByHJh6vGu7iI30Yo/Oh9K1+s9BRmK/koPSXl08V1QEjOqCa6UgkLkDa0q3IyQI+LVRCf0OBXU6m9NWLx53qpQ/psnPlDadJ3akepZXd
+opFRNBd+SjPj8sWLq296508v3zzlZgZE8qV6Rm1dvk8WE7ovmhqbft2hHQPU/fLygv++fPl0CJfEXqsCFYN+9uLpD73+YJ/meIwdktTGkGOmnVgEKUOaGNVR
+L/HKwtBufLV99vj8yTqR5r6zYat+ofZVvKBDYNviGJG66txfvKF4lnBUIaGo5gtjLTbL54fjEI7Dt3Sl7FmaUctn9xV1HERfdu4OarBZgQoLu+BLBNLFg0fk
+W+40VPDv0IEXkc7de8TQonLKCsSzdSeb65XHru5WFEVNJ2RkTxJ8vz0ozvajMC1RGVs2g7Lmmu7IZTxPv1hXLHZYtCbUtb/e8qEzYH/wyH7gIKK7XkxbVe5T
+ncxMF4jQXgq8nWhJ4EYK6y0SPzu7GMpJNcIs6Rh/1QzzOox9Ad/0Hvj145YikJfRZXOejWpIB0VPpriW4bqd3EDi+O7jRvmCu5OuBTU/rl1o0Vlx/m5CViP2
+Iu0iWhOP3UBvXFJbuPPCEBl0GVfkf0EK8IqhHXXUlbQXKsfr9wChEN+3DmBzCKIPIKSL+ILAs0tJThe+yfbVxbfnqvlVp3940HJRslOEMhIFUXGgmEFd5c5c
+NYrdqxv74rvn3x08+GZw/cAFMPAg19k3A5hqvr76rNs5OvLKXGvMtrg3UvQMtwbT5XLZ4X1HOu4k2XTvbTTe46W/fX4u4YP3aTK/6i6dXo9n/NTVBMW9sHgl
+5T21+NpJ/DHQ21+yLTMk36F9b4L8ykTFiQfSi0WJLRVrlCQASdzw2Va1TsJbbxCzwWkj5NtP7B7TGFkt8MfXHCsSbj7NAwTjH3/3RwAVTHHQtoqr5abhNnDd
+kRZ1mDuQd48D65ri5AAsvRPK1HflkG/X43nfMCLRyLUHJg6A6G9S4DdLuJLSRRgvcmpwVfZ6XZS5U4pf3gHoA4mYjioIBHN56U495B7YHOqVGx/iG3wPjdth
+MXfHXsf0xFU+7vxt1x3/SFG31HRU5FgqyiB65irQe0hkRdc25tRCXNDJUcxdaRLQxk6l0w6byDMSo3ZT5BsP3knfS0k1F3xxb6B4rFwTkoYiTJ8vPlSLUpm+
+1BkqckpalFDoJrWrF2hn1Kbi0P/RW+M6jWviRgmbCaE1RK+Jv1G0tlHqzKMIcoU9Re9RltwILgMX3FgEJ+qXdLdtvbweMq9F53RUaTn8lMbp3DdNudApFuvf
+Qw4vASP93bWqm3LqjRmRYAm+mQpAW+aZbrfbqzNF6J+WmAl8oK6wzK/eX622YuVox8iFeWpj88WbRGyaDIR7KUvnQiwgKVTc+f/GVcD105LNk5I1wdwZWt3X
+BWVkzUzw3rh6DkMApvehtfi8wOXuta+P/EcHW06Y/alo7bKlVMQTZzNcfTelibK7Vum1/BmWCjhdUyQMz5HPA4dGihu8VHZQdF2GLlgmvlO7BqDIG/ny4drR
+FzMlgWokkThwuy5u6c3JB+6oCOuVYHVBjv2aLwZXbrwyZJCnDm2wUEvfZdOy5aHLGtVnE3/JVC7ICBaORos5CjRbCSYcKZtn9EaOsF/nISo7cjn6TWa3KOLO
+5KIFRYQKo5lpe08s+lSw7szmm8iU7aTeEhVwun7qKkfWlXP15+Eo09lKzt2RTCuvrkB0nPOPfA9PE7SheIF6KAZWklF/+sM//UPZIlRyM3uakAPSGbKhbxxh
+EE/KsxeOi4OuChA0PZShe1+Wa96YLusl66qMx8UxLXVXhqoi1/U11pkv5XNGx8NSITAW43BC1cA97i/8+M//+t//8fdMlD1DXBykgKJQ3dek7W7N8C1wA/Qa
+k301qYcKKG03GHdfDxBXfPsjiWMXSwjrTiBy7gEsGfPycnfBO/l09LS8LQ1Hdd8N/de//4wPgRqnHz2UUNTJnmPkE8ckoiNndxLlZBHL5iaQL80hlNDkDwDd
+F6x0VxPQTatHiEJjvs7Wkft9F5Gh35o7NBwhU++4f8Yg1523mu5fPuIPbY/pAX/I1fFfwuPNDh917lReJvSPluR0a22nuyOUihXpW9gOUoGJg3P6lriZ65ZM
+ZRNrupXpX/IAvntE27H0lX1GX4vzk4KUuTXjczlaa+5QiNyhz5WhXTpEbBrs+92WtTP+dKiyNqDRIgNQuPEfXhfjf7Mw2UpMP8lg7c2djizTgc9d6PGsOcoh
+gVP/OXged1AnXLzF3Od0PBGbDIzRbYsd2KJdxWPVbJXjC5XQycQjnk6nM3Hu9FFfv7mTZgZL0xXc7BpTOkBpcy+vDYm5pyI3zdgz1m/DqQapDlX3owTIrcNN
+XqImpnIsJPJsYdZEWdBeMy756tlvnx6du6/sH9GUL9TOj//ye8UgPthRQ7XjQsnn6jzPol+c7xxXpnOIINF18mQ6jUxzh/4dAAgvuSn2aU1+Hc4NQkjTCXPL
+yjvEIEyyTlRU74gS57uq97DbdaTfyb/Vgz/h/M6vEHHk2+09+TcU/wcfw8kFVFEAAA==
 '@
 function Restore-Guide([string]$path) {
   $bytes = [Convert]::FromBase64String(($guideBackup -replace '\s', ''))

@@ -27,6 +27,15 @@ Dragging the iPhone's DCIM folders in File Explorer is unreliable: the phone oft
 - **Checks every file** by name and exact size, and checks that large videos weren't cut off.
 - **Second copy:** copies the PC backup to an external drive (with `robocopy`) and checks it too.
 - **Preview only** mode shows what would be copied without copying anything.
+- **Skip .AAE edit files** (on by default) and **Skip Live Photo motion clips** (off by default). Step 2 leaves out the same files.
+
+## About the files
+
+- **.HEIC** are your photos (Apple's compact format, about half the size of a JPG). If Windows won't open them, install Microsoft's free [HEIF Image Extensions](https://apps.microsoft.com/detail/9PMMSR1CGPWG).
+- **.JPG / .PNG** are photos too; names like `ABCD1234.JPG` are pictures saved from other apps. **.MOV / .MP4** are videos.
+- **.AAE** files are tiny notes about edits made in the iPhone's Photos app. Only Apple's Photos app can use them, so they're skipped by default.
+- **Live Photos** are a photo plus a 2-3 second `.MOV` with the same name; tick **Skip Live Photo motion clips** to keep just the photo.
+- **Videos won't play?** Many iPhone videos are HEVC (H.265). Install Microsoft's [HEVC Video Extensions](https://apps.microsoft.com/detail/9NMZLZ57R3T7) (US$0.99) or use the free [VLC media player](https://www.videolan.org/vlc/).
 
 ## Requirements
 

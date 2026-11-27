@@ -128,6 +128,7 @@
   <a href="#step1"><span class="dot" style="background:var(--green)"></span>Step 1: Copy</a>
   <a href="#step2"><span class="dot" style="background:var(--violet)"></span>Step 2: Check</a>
   <a href="#external"><span class="dot" style="background:var(--blue)"></span>Step 3: External drive</a>
+  <a href="#files"><span class="dot" style="background:var(--violet)"></span>What the files are</a>
   <a href="#trouble"><span class="dot" style="background:var(--amber)"></span>Troubleshooting</a>
   <a href="#delete"><span class="dot" style="background:var(--red)"></span>Deleting safely</a>
 </nav>
@@ -151,6 +152,7 @@
       Only copying from the iPhone to the PC? You just need the <b>TO</b> folder. Choose folders with <b>Browse…</b>; your choices are remembered in <code>iphone-backup-settings.json</code> next to the app.</li>
     <li><b>Actions:</b> <b>1 Copy from iPhone</b>, <b>2 Check backup</b>, <b>3 Update external drive</b>, or <b>Run all 3</b> in order. <b>Stop</b> cancels the running step.</li>
     <li><b>Preview only:</b> shows what would be copied without copying anything.</li>
+    <li><b>Skip .AAE edit files</b> (on by default) and <b>Skip Live Photo motion clips</b> (off by default): leave those files out. Step 2 leaves out the same files, so it can still say PASS. See <a href="#files">What the files are</a>.</li>
     <li>A colored banner shows the result: <span class="pass">PASS</span>, <b>NOT YET</b> or a problem.</li>
     <li><b>Output panel (right side):</b> the result banner on top, then a console showing live output from each step. Use <b>Copy</b> to copy it and <b>Clear</b> to empty it. Make the window bigger, or drag the divider, to see more.</li>
     <li><b>Progress bars</b> pinned under the console while a step runs: the green bar is the folder being copied or checked (files and GB), the blue bar is the whole step, with an estimate of the time left.</li>
@@ -245,6 +247,20 @@
     <code>-Dest "E:\iPhone Backup"</code><span>Use a different external drive folder (e.g. if the drive gets a new letter).</span>
   </div>
   <div class="callout">The last line should say <span class="pass">RESULT: PASS</span>.</div>
+</section>
+
+<section id="files" class="c-violet">
+  <h2><span class="badge">Know</span> What the files are</h2>
+  <ul>
+    <li><b>.HEIC: your photos.</b> Apple's "high efficiency" photo format: same quality as a JPG at about half the size, so a full photo is often only about 2 MB. If Windows won't open or preview them, install Microsoft's free <a href="https://apps.microsoft.com/detail/9PMMSR1CGPWG"><b>HEIF Image Extensions</b></a>.</li>
+    <li><b>.JPG / .JPEG / .PNG: also photos.</b> <code>IMG_1234.JPG</code> is a camera photo saved as JPG. Names like <code>ABCD1234.JPG</code> (4 letters + 4 numbers) are pictures saved from other apps (Messages, social media, the web), so they're often smaller. PNGs are usually screenshots.</li>
+    <li><b>.MOV / .MP4: videos.</b> Names like <code>ABCD1234.MP4</code> are videos saved from other apps.</li>
+    <li><b>Live Photos</b> are a photo plus a 2-3 second clip with the same name (<code>IMG_1234.HEIC</code> + <code>IMG_1234.MOV</code>). Tick <b>Skip Live Photo motion clips</b> to copy only the photo and save space; regular videos are always copied.</li>
+    <li><b>.AAE: edit notes, not photos.</b> Tiny files (about 2 KB) recording edits made in the iPhone's Photos app. Only Apple's Photos app can use them; your photos are copied either way, and edited photos usually arrive as their own <code>IMG_E1234</code> file. Skipped by default.</li>
+  </ul>
+  <div class="callout">
+    <b>Videos won't play?</b> Many iPhone videos use the HEVC (H.265) format. Windows can play them after installing Microsoft's <a href="https://apps.microsoft.com/detail/9NMZLZ57R3T7"><b>HEVC Video Extensions</b></a> (US$0.99 in the Microsoft Store), or use the free <a href="https://www.videolan.org/vlc/"><b>VLC media player</b></a>, which plays them without any extra add-on.
+  </div>
 </section>
 
 <section id="trouble" class="c-amber">
