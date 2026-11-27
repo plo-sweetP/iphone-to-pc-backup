@@ -32,7 +32,7 @@ $settingsFile = Join-Path $here 'iphone-backup-settings.json'
 # Defaults for a first run: "iPhone Photos" in your Pictures folder, and no external drive folder yet.
 $settings = @{ PcFolder = (Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos'); ExtFolder = ''
                SkipAAE = $true; SkipLiveClips = $false     # skip iPhone edit files by default; keep Live Photo clips
-               AutoUpdateCheck = $true; LastUpdateCheck = '' }
+               AutoUpdateCheck = $true; LastUpdateCheck = ''; KeepGoing = $true }
 if (Test-Path -LiteralPath $settingsFile) {
   try {
     $j = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
@@ -41,6 +41,7 @@ if (Test-Path -LiteralPath $settingsFile) {
     if ($null -ne $j.SkipAAE)         { $settings.SkipAAE         = [bool]$j.SkipAAE }
     if ($null -ne $j.SkipLiveClips)   { $settings.SkipLiveClips   = [bool]$j.SkipLiveClips }
     if ($null -ne $j.AutoUpdateCheck) { $settings.AutoUpdateCheck = [bool]$j.AutoUpdateCheck }
+    if ($null -ne $j.KeepGoing)       { $settings.KeepGoing       = [bool]$j.KeepGoing }
     if ($j.LastUpdateCheck)           { $settings.LastUpdateCheck = [string]$j.LastUpdateCheck }
   } catch {}
 }
@@ -100,7 +101,7 @@ function Add-Card($y, $h, [string]$title) {
 # ---------- window ----------
 $form = New-Object System.Windows.Forms.Form
 $form.Text = if ($AppVersion) { "iPhone Backup $AppVersion" } else { 'iPhone Backup (folder copy)' }
-$form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 610))
+$form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 636))
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $UI.Bg; $form.Font = New-UiFont 9.5
 
@@ -197,7 +198,7 @@ $lblOnlyPc.ForeColor = $UI.Muted; $lblOnlyPc.Font = New-UiFont 8.5 'Italic'
 foreach ($b in $btnPcBrowse, $btnPcOpen, $btnExtBrowse, $btnExtOpen) { Set-ButtonStyle $b $UI.Text $UI.Card $UI.Line 9 }
 
 # --- actions ---
-$cardActions = Add-Card 430 148 'ACTIONS'
+$cardActions = Add-Card 430 174 'ACTIONS'
 $btnCopy   = Add-Ctl $cardActions 'Button' 14 34 178 42;  $btnCopy.Text   = '1  Copy from iPhone'
 $btnVerify = Add-Ctl $cardActions 'Button' 200 34 150 42; $btnVerify.Text = '2  Check backup'
 $btnExt    = Add-Ctl $cardActions 'Button' 358 34 196 42; $btnExt.Text    = '3  Update external drive'
@@ -219,7 +220,11 @@ $cbSkipLive.Text = 'Skip Live Photo motion clips (saves space)'
 $cbSkipLive.ForeColor = $UI.Text; $cbSkipLive.Checked = $settings.SkipLiveClips
 $tips.SetToolTip($cbSkipAAE, ".AAE files are tiny notes about edits made in the iPhone's Photos app.`nOnly Apple's Photos app can use them; your photos are copied either way.`nStep 2 leaves out the same files, so it can still say PASS.")
 $tips.SetToolTip($cbSkipLive, "A Live Photo is a photo plus a 2-3 second video with the same name`n(IMG_1234.HEIC + IMG_1234.MOV). Tick this to copy only the photo.`nRegular videos are always copied. Step 2 leaves out the same clips.")
-foreach ($cb in $cbSkipAAE, $cbSkipLive) { $cb.Add_CheckedChanged({ Save-Settings }) }
+$cbKeepGoing = Add-Ctl $cardActions 'CheckBox' 16 138 720 24
+$cbKeepGoing.Text = 'Keep going if interrupted (Step 1 retries by itself after a Windows error or a stall)'
+$cbKeepGoing.ForeColor = $UI.Text; $cbKeepGoing.Checked = $settings.KeepGoing
+$tips.SetToolTip($cbKeepGoing, "If Step 1 stops before finishing (a Windows error, the phone disconnecting, or no progress for a long time),`nthe app waits 30 seconds, makes sure the iPhone is there, and starts Step 1 again.`nIt picks up where it left off. Up to 10 tries per run; Stop cancels.")
+foreach ($cb in $cbSkipAAE, $cbSkipLive, $cbKeepGoing) { $cb.Add_CheckedChanged({ Save-Settings }) }
 $tips.SetToolTip($btnCopy,   "Copies photos and videos from the iPhone into the PC backup folder.`nSkips files that are already there. Never deletes anything.")
 $tips.SetToolTip($btnVerify, "Checks that every file on the iPhone is in the PC backup folder`nwith the exact same size. Read-only.")
 $tips.SetToolTip($btnExt,    "Copies new files from the PC backup folder to the external drive folder,`nthen checks every file. Never deletes anything on the drive.")
@@ -297,7 +302,10 @@ function Reset-Strip([string]$title) {
 function Update-Progress($p) {
   if (-not $strip.Visible) { $strip.Visible = $true }
   $verb = switch ($p.stage) { 'check' { 'Checking' } 'ext' { 'To drive:' } default { 'Copying' } }
-  if ($script:run) { $script:run.Cur = if ($p.cur) { '{0} ({1})' -f $p.cur, (Format-Bytes $p.curb) } else { '' } }
+  if ($script:run) {
+    $script:run.Cur = if ($p.cur) { '{0} ({1})' -f $p.cur, (Format-Bytes $p.curb) } else { '' }
+    $script:run.CurBytes = if ($p.cur) { [double]$p.curb } else { [double]0 }
+  }
   $row1.Left.Text = '{0} {1}  ({2} of {3})' -f $verb, $p.folder, $p.fi, $p.fn
   $tips.SetToolTip($row1.Left, ('{0} folder {1} ({2} of {3} folders)' -f $verb, $p.folder, $p.fi, $p.fn))
   if ($p.fbt -gt 0) {
@@ -370,7 +378,7 @@ Show-Banner 'idle' 'Ready. Plug in and unlock the iPhone, then click Step 1 (or 
 $shell = New-Object -ComObject Shell.Application
 function Save-Settings {
   try {
-    @{ PcFolder = $tbPc.Text.Trim(); ExtFolder = $tbExt.Text.Trim(); SkipAAE = $cbSkipAAE.Checked; SkipLiveClips = $cbSkipLive.Checked
+    @{ PcFolder = $tbPc.Text.Trim(); ExtFolder = $tbExt.Text.Trim(); SkipAAE = $cbSkipAAE.Checked; SkipLiveClips = $cbSkipLive.Checked; KeepGoing = $cbKeepGoing.Checked
        AutoUpdateCheck = $cbAutoUpdate.Checked; LastUpdateCheck = [string]$script:lastUpdateCheck } |
       ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8
   } catch {}
@@ -420,7 +428,7 @@ function Update-Status {
 }
 function Add-Log([string]$s) { $tbLog.AppendText($s) }
 function Set-Busy([bool]$busy) {
-  foreach ($c in $btnCopy, $btnVerify, $btnExt, $btnAll, $btnPcBrowse, $btnExtBrowse, $tbPc, $tbExt, $cbPreview, $cbSkipAAE, $cbSkipLive) { $c.Enabled = -not $busy }
+  foreach ($c in $btnCopy, $btnVerify, $btnExt, $btnAll, $btnPcBrowse, $btnExtBrowse, $tbPc, $tbExt, $cbPreview, $cbSkipAAE, $cbSkipLive, $cbKeepGoing) { $c.Enabled = -not $busy }
   $btnStop.Enabled = $busy
 }
 function Q([string]$s) { "'" + ($s -replace "'", "''") + "'" }
@@ -439,6 +447,46 @@ function Select-Folder($tb, [string]$desc) {
 $script:proc = $null; $script:run = $null; $script:queue = @(); $script:stopped = $false; $script:runAll = $false; $script:allOk = $true
 $pollTimer = New-Object System.Windows.Forms.Timer; $pollTimer.Interval = 500
 
+# "Keep going if interrupted": Step 1 is retried by itself after an unexpected stop.
+$script:retry = @{ Count = 0; Max = 10 }
+$script:retryDelaySec = 30          # wait before retrying
+$script:stallMinutes = 10           # no output for this long (more for a big video) = stalled
+$script:retryWait = $null
+$retryTimer = New-Object System.Windows.Forms.Timer; $retryTimer.Interval = 1000
+function Test-PhoneReady {
+  # The phone is there and its storage is showing (it isn't locked or untrusted).
+  try {
+    $ph = @($shell.Namespace(17).Items()) | Where-Object { $_.Name -match 'iPhone' } | Select-Object -First 1
+    if (-not $ph) { return $false }
+    return [bool]($ph.GetFolder.Items() | Select-Object -First 1)
+  } catch { return $false }
+}
+function Update-RetryBanner {
+  $w = $script:retryWait; if (-not $w) { return }
+  if ($w.WaitingPhone) {
+    Show-Banner 'warn' ("Step 1 stopped ({0}). Waiting for the iPhone: unlock it or plug it back in, and it continues by itself. Stop cancels." -f $w.Reason)
+  } else {
+    $left = [math]::Max(0, [int][math]::Ceiling(($w.Until - (Get-Date)).TotalSeconds))
+    Show-Banner 'warn' ("Step 1 stopped unexpectedly ({0}). Trying again in {1} s (attempt {2} of {3}). Stop cancels." -f $w.Reason, $left, $script:retry.Count, $script:retry.Max)
+  }
+}
+function Start-RetryWait([string]$reason) {
+  $script:retryWait = @{ Until = (Get-Date).AddSeconds($script:retryDelaySec); Reason = $reason; WaitingPhone = $false }
+  Update-RetryBanner; $retryTimer.Start()
+}
+$retryTimer.Add_Tick({
+  $w = $script:retryWait
+  if (-not $w) { $retryTimer.Stop(); return }
+  if ((Get-Date) -lt $w.Until) { Update-RetryBanner; return }
+  if (-not (Test-PhoneReady)) {
+    if (-not $w.WaitingPhone) { Add-Log (">>> Waiting for the iPhone to be available again...`r`n") }
+    $w.WaitingPhone = $true; $w.Until = (Get-Date).AddSeconds(5); Update-RetryBanner; return
+  }
+  $retryTimer.Stop(); $script:retryWait = $null
+  Add-Log (">>> Retrying Step 1 now (attempt {0} of {1}). It picks up where it left off.`r`n" -f $script:retry.Count, $script:retry.Max)
+  Start-Step 'copy' $true
+})
+
 function Get-StepArgs([string]$key, [string]$pc, [string]$ext, [bool]$preview) {
   # Steps 1 and 2 get the same skip choices, so Step 2 doesn't report skipped files as missing.
   $skip = $(if ($cbSkipAAE.Checked) { ' -SkipAAE' } else { ' -SkipAAE:$false' }) + $(if ($cbSkipLive.Checked) { ' -SkipLiveClips' } else { ' -SkipLiveClips:$false' })
@@ -449,7 +497,8 @@ function Get-StepArgs([string]$key, [string]$pc, [string]$ext, [bool]$preview) {
   }
   $a
 }
-function Start-Step([string]$key) {
+function Start-Step([string]$key, [bool]$isRetry = $false) {
+  if ($key -eq 'copy' -and -not $isRetry) { $script:retry.Count = 0 }   # a fresh Step 1 gets a fresh set of retries
   $pc = $tbPc.Text.Trim(); $ext = $tbExt.Text.Trim()
   $scriptPath = Join-Path $here $scripts[$key]
   $problem = $null
@@ -479,7 +528,8 @@ function Start-Step([string]$key) {
 
   $script:stopped = $false
   $script:run = @{ Key = $key; Log = $log; Pos = [int64]0; Start = (Get-Date); All = (New-Object System.Text.StringBuilder)
-                   Dec = [System.Text.Encoding]::UTF8.GetDecoder(); Preview = $preview; Partial = ''; P0 = $null }
+                   Dec = [System.Text.Encoding]::UTF8.GetDecoder(); Preview = $preview; Partial = ''; P0 = $null
+                   LastActivity = (Get-Date); Stalled = $false; CurBytes = [double]0 }
   Reset-Strip $titles[$key]
   Set-Busy $true
   Add-Log ("`r`n{0}`r`nPS> {1}{2}   [{3:HH:mm:ss}]`r`n" -f ([string][char]0x2500 * 48), $titles[$key], $(if ($preview) { ' (preview)' } else { '' }), (Get-Date))
@@ -503,6 +553,7 @@ function Read-NewLog {
     } finally { $fs.Close() }
   } catch { return }
   if ($n -le 0) { return }
+  $r.LastActivity = Get-Date   # for the stall watchdog
   $chars = New-Object char[] ($r.Dec.GetCharCount($buf, 0, $n))
   [void]$r.Dec.GetChars($buf, 0, $n, $chars, 0)
   $t = (-join $chars).Replace([string][char]0xFEFF, '')
@@ -526,6 +577,24 @@ function Complete-Step {
   if ($script:run.Partial) { Add-OutputLines @($script:run.Partial); $script:run.Partial = '' }
   if (-not $script:run.P0) { $strip.Visible = $false }   # no progress was reported (e.g. a preview)
   $r = $script:run; $key = $r.Key; $txt = $r.All.ToString(); $title = $titles[$key]
+
+  # Keep going: if Step 1 stopped before finishing, wait and retry by itself.
+  if ($key -eq 'copy' -and -not $r.Preview -and -not $script:stopped -and $cbKeepGoing.Checked) {
+    $why = $null
+    if ($r.Stalled) { $why = 'no progress for a long time' }
+    elseif ($txt -match 'ERROR: (.+)') { $why = ($matches[1].Trim() -replace '^Exception calling "[^"]+" with "\d+" argument\(s\): ', '' -replace '^"|"$', '') }
+    elseif ($txt -notmatch 'Copied:\s*\d+\s+Failed:\s*\d+') { $why = 'it ended before finishing' }
+    elseif ($txt -match 'Copied:\s*\d+\s+Failed:\s*([1-9]\d*)') { $why = "$($matches[1]) file(s) failed" }
+    if ($why -and $script:retry.Count -lt $script:retry.Max) {
+      $script:retry.Count++
+      Add-Log ("`r`n>>> Step 1 stopped unexpectedly at {0:HH:mm:ss}: {1}`r`n>>> Retrying in {2} s (attempt {3} of {4}).`r`n" -f (Get-Date), $why, $script:retryDelaySec, $script:retry.Count, $script:retry.Max)
+      $script:proc = $null; $script:run = $null
+      Start-RetryWait $why   # stays busy; the queue (Run all 3) is kept
+      return
+    }
+    if ($why) { Add-Log ("`r`n>>> Gave up after {0} automatic retries.`r`n" -f $script:retry.Max) }
+  }
+
   $state = 'bad'; $msg = "${title}: something went wrong. See the log below."
   if ($script:stopped) { $state = 'warn'; $msg = "${title}: stopped. Anything half-copied gets fixed next time you run it." }
   elseif ($txt -match 'ERROR: (.+)') { $msg = "${title}: " + ($matches[1].Trim() -replace '^Exception calling "[^"]+" with "\d+" argument\(s\): ', '' -replace '^"|"$', '') }
@@ -539,6 +608,7 @@ function Complete-Step {
           if ($f -gt 0)     { $state = 'warn'; $msg = "Copied $c files, but $f failed. Run Step 1 again to retry them." }
           elseif ($c -eq 0) { $state = 'ok';   $msg = 'Nothing new on the iPhone; the PC backup is up to date. (Expected new photos? Replug the phone and try again.)' }
           else              { $state = 'ok';   $msg = "Copied $c new files from the iPhone, 0 failed. Next: Step 2 to check." }
+          if ($state -eq 'ok' -and $script:retry.Count -gt 0) { $msg += " (It kept going after $($script:retry.Count) interruption(s); see the log.)" }
         }
       }
       'verify' {
@@ -580,6 +650,18 @@ $pollTimer.Add_Tick({
     if ($script:run.Cur) { $text += "`nNow copying " + $script:run.Cur }   # a big video can take a few minutes
     Show-Banner 'run' $text
   }
+  # Stall watchdog: Step 1 is alive but silent for too long (e.g. stuck on a hidden Windows prompt).
+  $r = $script:run
+  if ($r -and $r.Key -eq 'copy' -and -not $r.Preview -and -not $r.Stalled -and $cbKeepGoing.Checked -and $script:proc -and -not $script:proc.HasExited) {
+    $limit = $script:stallMinutes * 60
+    if ($r.CurBytes -gt 0) { $limit = [math]::Max($limit, $r.CurBytes / 2MB + 300) }   # extra time while a big video copies (at least 2 MB/s)
+    $quiet = ((Get-Date) - $r.LastActivity).TotalSeconds
+    if ($quiet -gt $limit) {
+      $r.Stalled = $true
+      Add-Log ("`r`n>>> No progress for {0:N0} minutes; ending the stuck copy so it can be retried.`r`n" -f ($quiet / 60))
+      Start-Process -FilePath taskkill.exe -ArgumentList "/PID $($script:proc.Id) /T /F" -WindowStyle Hidden -Wait
+    }
+  }
   if ($script:proc -and $script:proc.HasExited) {
     $pollTimer.Stop()
     Start-Sleep -Milliseconds 200; Read-NewLog
@@ -587,6 +669,14 @@ $pollTimer.Add_Tick({
   }
 })
 function Stop-Running {
+  if ($script:retryWait) {
+    # Stop pressed while waiting to retry: cancel the retry.
+    $retryTimer.Stop(); $script:retryWait = $null; $script:queue = @(); $script:runAll = $false
+    Add-Log "`r`n>>> Automatic retry cancelled.`r`n"
+    Show-Banner 'warn' 'Stopped. Click Step 1 when you want to continue; it picks up where it left off.'
+    Set-Busy $false; Update-Status
+    return
+  }
   if ($script:proc -and -not $script:proc.HasExited) {
     $script:stopped = $true; $script:queue = @()
     Start-Process -FilePath taskkill.exe -ArgumentList "/PID $($script:proc.Id) /T /F" -WindowStyle Hidden -Wait
@@ -595,93 +685,95 @@ function Stop-Running {
 
 # ---------- built-in copy of the HTML guide ----------
 # Used by "Open guide" if "README - iPhone backup.html" is missing from this folder.
-# (Compressed copy of the guide as of 2026-11-26.)
+# (Compressed copy of the guide as of 2026-11-27.)
 $guideBackup = @'
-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
-UBXBUgAA
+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
 '@
 function Restore-Guide([string]$path) {
   $bytes = [Convert]::FromBase64String(($guideBackup -replace '\s', ''))
