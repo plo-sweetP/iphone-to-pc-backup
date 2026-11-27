@@ -264,7 +264,7 @@ function Update-Progress($p) {
   $row1.Left.Text = '{0} {1}  ({2} of {3})' -f $verb, $p.folder, $p.fi, $p.fn
   $tips.SetToolTip($row1.Left, ('{0} folder {1} ({2} of {3} folders)' -f $verb, $p.folder, $p.fi, $p.fn))
   if ($p.fbt -gt 0) {
-    $row1.Right.Text = ('{0:N0} / {1:N0} files' -f $p.fd, $p.ft) + $dot + (Format-BytePair $p.fbd $p.fbt)
+    $row1.Right.Text = ('{0:N0} / {1:N0} files' -f $p.fd, $p.ft) + ' (' + (Format-BytePair $p.fbd $p.fbt) + ')'
     Set-StripBar $bar1 ($p.fbd / $p.fbt)
   } else {
     $row1.Right.Text = '{0:N0} / {1:N0} files' -f $p.fd, $p.ft
@@ -273,9 +273,8 @@ function Update-Progress($p) {
   $frac = if ($p.obt -gt 0) { $p.obd / $p.obt } elseif ($p.ot -gt 0) { $p.od / $p.ot } else { 0 }
   $countText = '{0:N0} / {1:N0} files' -f $p.od, $p.ot
   if ($p.stage -eq 'check') { $countText += ' checked' }
-  $parts = @($countText)
-  if ($p.obt -gt 0) { $parts += Format-BytePair $p.obd $p.obt }   # data done / total, like the folder line
-  $parts += '{0}%' -f [math]::Floor($frac * 100)
+  if ($p.obt -gt 0) { $countText += ' (' + (Format-BytePair $p.obd $p.obt) + ')' }   # data done / total, like the folder line
+  $parts = @($countText, ('{0}%' -f [math]::Floor($frac * 100)))
   # Time left, from the copy speed since the first progress message of this step.
   $r = $script:run; $done = if ($p.obt -gt 0) { [double]$p.obd } else { [double]$p.od }; $total = if ($p.obt -gt 0) { [double]$p.obt } else { [double]$p.ot }
   if ($r) {
