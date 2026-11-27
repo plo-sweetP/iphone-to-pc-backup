@@ -31,16 +31,30 @@ $here = Split-Path -Parent $MyInvocation.MyCommand.Path
 $settingsFile = Join-Path $here 'iphone-backup-settings.json'
 # Defaults for a first run: "iPhone Photos" in your Pictures folder, and no external drive folder yet.
 $settings = @{ PcFolder = (Join-Path ([Environment]::GetFolderPath('MyPictures')) 'iPhone Photos'); ExtFolder = ''
-               SkipAAE = $true; SkipLiveClips = $false }   # skip iPhone edit files by default; keep Live Photo clips
+               SkipAAE = $true; SkipLiveClips = $false     # skip iPhone edit files by default; keep Live Photo clips
+               AutoUpdateCheck = $true; LastUpdateCheck = '' }
 if (Test-Path -LiteralPath $settingsFile) {
   try {
     $j = Get-Content -LiteralPath $settingsFile -Raw | ConvertFrom-Json
     if ($j.PcFolder)  { $settings.PcFolder  = $j.PcFolder }
     if ($j.ExtFolder) { $settings.ExtFolder = $j.ExtFolder }
-    if ($null -ne $j.SkipAAE)       { $settings.SkipAAE       = [bool]$j.SkipAAE }
-    if ($null -ne $j.SkipLiveClips) { $settings.SkipLiveClips = [bool]$j.SkipLiveClips }
+    if ($null -ne $j.SkipAAE)         { $settings.SkipAAE         = [bool]$j.SkipAAE }
+    if ($null -ne $j.SkipLiveClips)   { $settings.SkipLiveClips   = [bool]$j.SkipLiveClips }
+    if ($null -ne $j.AutoUpdateCheck) { $settings.AutoUpdateCheck = [bool]$j.AutoUpdateCheck }
+    if ($j.LastUpdateCheck)           { $settings.LastUpdateCheck = [string]$j.LastUpdateCheck }
   } catch {}
 }
+
+# Version: the installer writes version.ini next to the app. Copies from the ZIP or git have none.
+$RepoName = 'plo-sweetP/iphone-to-pc-backup'
+$AppVersion = $null
+$verFile = Join-Path $here 'version.ini'
+if (Test-Path -LiteralPath $verFile) {
+  $m = Select-String -LiteralPath $verFile -Pattern '^\s*version\s*=\s*(\S+)' | Select-Object -First 1
+  if ($m) { $AppVersion = $m.Matches[0].Groups[1].Value }
+}
+$IsGitCopy = Test-Path -LiteralPath (Join-Path $here '.git')
+$script:lastUpdateCheck = $settings.LastUpdateCheck
 $scripts = @{ copy = 'copy-missing-from-iphone.ps1'; verify = 'verify-iphone-backup.ps1'; ext = 'copy-backup-to-external-drive.ps1' }
 $titles  = @{ copy = 'Step 1: Copy from iPhone'; verify = 'Step 2: Check backup'; ext = 'Step 3: Update external drive' }
 
@@ -85,7 +99,7 @@ function Add-Card($y, $h, [string]$title) {
 
 # ---------- window ----------
 $form = New-Object System.Windows.Forms.Form
-$form.Text = 'iPhone Backup'
+$form.Text = if ($AppVersion) { "iPhone Backup $AppVersion" } else { 'iPhone Backup (folder copy)' }
 $form.ClientSize = New-Object System.Drawing.Size((P 1330), (P 610))
 $form.StartPosition = 'CenterScreen'
 $form.BackColor = $UI.Bg; $form.Font = New-UiFont 9.5
@@ -107,7 +121,7 @@ try {
 $tips = New-Object System.Windows.Forms.ToolTip
 $tips.AutoPopDelay = 15000
 
-$lblTitle = Add-Ctl $left 'Label' 18 12 500 36
+$lblTitle = Add-Ctl $left 'Label' 18 12 480 36
 $lblTitle.Text = 'iPhone Backup'; $lblTitle.Font = New-UiFont 18 'Bold'; $lblTitle.ForeColor = $UI.Text
 $lblSub = Add-Ctl $left 'Label' 21 50 620 20
 $lblSub.Text = 'iPhone  ' + [char]0x2192 + '  this PC (Steps 1-2)  ' + [char]0x2192 + '  external drive (Step 3).  Copies photos and videos; never deletes anything.'
@@ -115,6 +129,13 @@ $lblSub.ForeColor = $UI.Muted; $lblSub.Font = New-UiFont 9
 $btnGuide = Add-Ctl $left 'Button' 660 18 120 32
 $btnGuide.Text = 'Open guide'; Set-ButtonStyle $btnGuide $UI.Text $UI.Card $UI.Line 9.5
 $tips.SetToolTip($btnGuide, 'Open the README guide in your browser.')
+$btnUpdate = Add-Ctl $left 'Button' 506 18 146 32
+$btnUpdate.Text = 'Check for updates'; Set-ButtonStyle $btnUpdate $UI.Text $UI.Card $UI.Line 9.5
+$tips.SetToolTip($btnUpdate, $(if ($AppVersion) { "You have version $AppVersion. Click to check GitHub for a newer one." } else { 'This copy runs from a folder (not installed). Click to see how to get the latest version.' }))
+$cbAutoUpdate = Add-Ctl $left 'CheckBox' 664 54 120 22
+$cbAutoUpdate.Text = 'Check daily'; $cbAutoUpdate.Font = New-UiFont 8.5; $cbAutoUpdate.ForeColor = $UI.Muted
+$cbAutoUpdate.Checked = $settings.AutoUpdateCheck; $cbAutoUpdate.Visible = [bool]$AppVersion
+$tips.SetToolTip($cbAutoUpdate, 'Quietly check GitHub for a newer version once a day when the app opens.')
 
 # --- status ---
 $cardStatus = Add-Card 84 112 'STATUS'
@@ -349,7 +370,8 @@ Show-Banner 'idle' 'Ready. Plug in and unlock the iPhone, then click Step 1 (or 
 $shell = New-Object -ComObject Shell.Application
 function Save-Settings {
   try {
-    @{ PcFolder = $tbPc.Text.Trim(); ExtFolder = $tbExt.Text.Trim(); SkipAAE = $cbSkipAAE.Checked; SkipLiveClips = $cbSkipLive.Checked } |
+    @{ PcFolder = $tbPc.Text.Trim(); ExtFolder = $tbExt.Text.Trim(); SkipAAE = $cbSkipAAE.Checked; SkipLiveClips = $cbSkipLive.Checked
+       AutoUpdateCheck = $cbAutoUpdate.Checked; LastUpdateCheck = [string]$script:lastUpdateCheck } |
       ConvertTo-Json | Set-Content -LiteralPath $settingsFile -Encoding UTF8
   } catch {}
 }
@@ -575,89 +597,91 @@ function Stop-Running {
 # Used by "Open guide" if "README - iPhone backup.html" is missing from this folder.
 # (Compressed copy of the guide as of 2026-11-26.)
 $guideBackup = @'
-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
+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
+UBXBUgAA
 '@
 function Restore-Guide([string]$path) {
   $bytes = [Convert]::FromBase64String(($guideBackup -replace '\s', ''))
@@ -665,7 +689,121 @@ function Restore-Guide([string]$path) {
   $out = New-Object IO.MemoryStream; $gz.CopyTo($out); $gz.Dispose()
   [IO.File]::WriteAllBytes($path, $out.ToArray())
 }
+# ---------- updates ----------
+# Installed copies compare version.ini with the latest GitHub release and can install it.
+# Folder copies linked to GitHub can update with git; other folder copies link to the download.
+function Ask-User([string]$text, [string]$buttons = 'YesNo', [string]$icon = 'Question') {
+  [string][System.Windows.Forms.MessageBox]::Show($text, 'iPhone Backup', $buttons, $icon)
+}
+function Get-VersionObj([string]$s) { try { [version]($s.Trim().TrimStart('v', 'V')) } catch { $null } }
+function Reset-UpdateButton {
+  $script:newRelease = $null; $btnUpdate.Enabled = $true
+  $btnUpdate.Text = 'Check for updates'; Set-ButtonStyle $btnUpdate $UI.Text $UI.Card $UI.Line 9.5
+}
+function Restart-App {
+  Start-Process powershell.exe -ArgumentList ('-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File "{0}"' -f (Join-Path $here 'iPhone Backup.ps1'))
+  $form.Close()
+}
+$script:updateJob = $null; $script:updateManual = $false; $script:newRelease = $null
+$updateTimer = New-Object System.Windows.Forms.Timer; $updateTimer.Interval = 500
+
+function Start-UpdateCheck([bool]$manual) {
+  if ($script:updateJob) { return }
+  $script:updateManual = $manual
+  if (-not $AppVersion) { if ($manual) { Update-FolderCopy }; return }
+  if ($manual) { $btnUpdate.Text = 'Checking...'; $btnUpdate.Enabled = $false }
+  # Ask GitHub in the background so the window never freezes.
+  $script:updateJob = Start-Job -ArgumentList $RepoName -ScriptBlock {
+    param($repo)
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $r = Invoke-RestMethod "https://api.github.com/repos/$repo/releases/latest" -Headers @{ 'User-Agent' = 'iPhone-Backup-app' } -TimeoutSec 20
+    $a = $r.assets | Where-Object { $_.name -eq 'iPhoneBackupSetup.exe' } | Select-Object -First 1
+    [pscustomobject]@{ Tag = [string]$r.tag_name; Page = [string]$r.html_url; Url = [string]$a.browser_download_url; Size = [int64]$a.size; Digest = [string]$a.digest }
+  }
+  $updateTimer.Start()
+}
+$updateTimer.Add_Tick({
+  $j = $script:updateJob
+  if (-not $j -or $j.State -in 'Running', 'NotStarted') { return }
+  $updateTimer.Stop()
+  $result = $null; $err = $null
+  try { $result = Receive-Job $j -ErrorAction Stop | Select-Object -Last 1 } catch { $err = $_.Exception.Message }
+  Remove-Job $j -Force -ErrorAction SilentlyContinue; $script:updateJob = $null
+  Complete-UpdateCheck $result $err
+})
+function Complete-UpdateCheck($r, $err) {
+  $btnUpdate.Enabled = $true
+  $busy = [bool]$script:proc   # never cover a running step's banner
+  if ($err -or -not $r -or -not $r.Tag) {
+    Reset-UpdateButton
+    if ($script:updateManual -and -not $busy) { Show-Banner 'warn' "Couldn't check for updates. Check the internet connection and try again." }
+    return
+  }
+  $script:lastUpdateCheck = (Get-Date).ToString('o'); Save-Settings
+  $latest = Get-VersionObj $r.Tag; $mine = Get-VersionObj $AppVersion
+  if ($latest -and $mine -and $latest -gt $mine -and $r.Url) {
+    $script:newRelease = $r
+    $btnUpdate.Text = "Update to $latest"; Set-ButtonStyle $btnUpdate ([System.Drawing.Color]::White) $UI.Green $UI.Green 9.5
+    $tips.SetToolTip($btnUpdate, "Version $latest is available (you have $mine). Click to install it; your settings are kept.")
+    if (-not $busy) { Show-Banner 'info' "Version $latest is available (you have $mine). Click 'Update to $latest' at the top to install it." }
+  } else {
+    Reset-UpdateButton
+    if ($script:updateManual -and -not $busy) { Show-Banner 'ok' "You have the latest version ($mine)." }
+  }
+}
+
+function Install-Update {
+  $r = $script:newRelease; if (-not $r) { return }
+  if ($script:proc) { [void](Ask-User 'A step is running. Wait for it to finish (or click Stop), then update.' 'OK' 'Information'); return }
+  $answer = Ask-User ("Update iPhone Backup to version {0} now?`n`nThe update downloads from GitHub, the app closes, the new version installs, and the app opens again. Your folders and settings are kept." -f $r.Tag.TrimStart('v'))
+  if ($answer -ne 'Yes') { return }
+  # Only accept the installer from this project's GitHub releases.
+  if ($r.Url -notmatch ('^https://github\.com/' + [regex]::Escape($RepoName) + '/releases/download/')) { Show-Banner 'bad' 'The update link looks wrong, so it was not downloaded.'; return }
+  Show-Banner 'run' ("Downloading version {0}..." -f $r.Tag.TrimStart('v')); $btnUpdate.Enabled = $false
+  [System.Windows.Forms.Application]::DoEvents()
+  $file = Join-Path $env:TEMP ('iPhoneBackupSetup-{0}.exe' -f $r.Tag)
+  try {
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    $ProgressPreference = 'SilentlyContinue'
+    Invoke-WebRequest -Uri $r.Url -OutFile $file -UseBasicParsing -TimeoutSec 300
+  } catch { Show-Banner 'bad' "The update couldn't be downloaded. Check the internet connection and try again."; Reset-UpdateButton; return }
+  # Make sure it's the complete, unchanged file GitHub published.
+  $problem = $null
+  if ($r.Size -and (Get-Item -LiteralPath $file).Length -ne $r.Size) { $problem = 'The download was incomplete.' }
+  elseif ($r.Digest -like 'sha256:*' -and (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash -ne $r.Digest.Substring(7).ToUpper()) { $problem = "The download didn't match GitHub's fingerprint." }
+  if ($problem) { Remove-Item -LiteralPath $file -ErrorAction SilentlyContinue; Show-Banner 'bad' "$problem Nothing was installed; try again."; Reset-UpdateButton; return }
+  Show-Banner 'run' 'Installing the update. The app will open again in a moment...'; [System.Windows.Forms.Application]::DoEvents()
+  Start-Process -FilePath $file -ArgumentList '/SILENT /SUPPRESSMSGBOXES /NORESTART /UPDATE=1'
+  $form.Close()
+}
+
+function Update-FolderCopy {
+  # This copy wasn't installed with the installer (no version.ini).
+  if ($IsGitCopy -and (Get-Command git -ErrorAction SilentlyContinue)) {
+    if ($script:proc) { [void](Ask-User 'A step is running. Wait for it to finish (or click Stop), then update.' 'OK' 'Information'); return }
+    Show-Banner 'run' 'Checking GitHub for changes...'; [System.Windows.Forms.Application]::DoEvents()
+    $env:GIT_TERMINAL_PROMPT = '0'
+    Push-Location -LiteralPath $here
+    try {
+      git fetch --quiet origin 2>$null
+      $behind = [int](git rev-list --count 'HEAD..@{u}' 2>$null)
+      $dirty = @(git status --porcelain --untracked-files=no 2>$null)
+    } finally { Pop-Location }
+    if ($behind -le 0) { Show-Banner 'ok' 'This folder is up to date with GitHub.'; return }
+    if ($dirty.Count) { Show-Banner 'warn' "GitHub has $behind newer change(s), but this folder has its own edits. Update it with git yourself."; return }
+    if ((Ask-User "GitHub has $behind newer change(s). Update this folder now? The app will reopen.") -ne 'Yes') { Show-Banner 'idle' 'Update skipped.'; return }
+    Push-Location -LiteralPath $here
+    try { $out = git pull --ff-only --quiet origin 2>&1; $ok = ($LASTEXITCODE -eq 0) } finally { Pop-Location }
+    if ($ok) { Restart-App } else { Show-Banner 'bad' "The update with git didn't work: $out" }
+  } else {
+    $answer = Ask-User "This copy runs from a folder and wasn't installed, so it can't update itself.`n`nOpen the download page for the latest installer? (Installed copies can update with one click.)"
+    if ($answer -eq 'Yes') { Start-Process "https://github.com/$RepoName/releases/latest" }
+  }
+}
+
 # ---------- wire up ----------
+$btnUpdate.Add_Click({ if ($script:newRelease) { Install-Update } else { Start-UpdateCheck $true } })
+$cbAutoUpdate.Add_CheckedChanged({ Save-Settings })
 $btnCopy.Add_Click({   $script:runAll = $false; $script:allOk = $true; Start-Step 'copy' })
 $btnVerify.Add_Click({ $script:runAll = $false; $script:allOk = $true; Start-Step 'verify' })
 $btnExt.Add_Click({    $script:runAll = $false; $script:allOk = $true; Start-Step 'ext' })
@@ -710,7 +848,14 @@ $btnGuide.Add_Click({
 })
 $statusTimer = New-Object System.Windows.Forms.Timer; $statusTimer.Interval = 8000
 $statusTimer.Add_Tick({ Update-Status })
-$form.Add_Shown({ Set-Busy $false; Update-Status; $statusTimer.Start() })
+$form.Add_Shown({
+  Set-Busy $false; Update-Status; $statusTimer.Start()
+  # Quiet daily check for installed copies.
+  if ($AppVersion -and $cbAutoUpdate.Checked) {
+    $last = [datetime]::MinValue; [void][datetime]::TryParse([string]$script:lastUpdateCheck, [ref]$last)
+    if (((Get-Date) - $last).TotalHours -ge 20) { Start-UpdateCheck $false }
+  }
+})
 $form.Add_FormClosing({ param($s, $e)
   if ($script:proc -and -not $script:proc.HasExited) {
     $answer = [System.Windows.Forms.MessageBox]::Show('A step is still running. Stop it and close?', 'iPhone Backup', 'YesNo', 'Warning')

@@ -36,6 +36,8 @@ UninstallDisplayName={#AppName}
 UninstallDisplayIcon={sys}\imageres.dll,42
 VersionInfoVersion={#AppVersion}
 VersionInfoDescription={#AppName} setup
+; The app's script files aren't locked while it runs, so there's nothing to close.
+CloseApplications=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a &Desktop shortcut"; GroupDescription: "Shortcuts:"
@@ -49,6 +51,13 @@ Source: "..\verify-iphone-backup.ps1";             DestDir: "{app}"; Flags: igno
 Source: "..\copy-backup-to-external-drive.ps1";    DestDir: "{app}"; Flags: ignoreversion
 Source: "..\README - iPhone backup.html";          DestDir: "{app}"; Flags: ignoreversion
 
+[INI]
+; Tells the app which version is installed, so "Check for updates" can compare it with GitHub.
+Filename: "{app}\version.ini"; Section: "app"; Key: "version"; String: "{#AppVersion}"; Flags: uninsdeletesection
+
+[UninstallDelete]
+Type: files; Name: "{app}\version.ini"
+
 [Icons]
 Name: "{group}\{#AppName}"; Filename: "{#PowerShell}"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\iPhone Backup.ps1"""; WorkingDir: "{app}"; \
   IconFilename: "{sys}\imageres.dll"; IconIndex: 42; Comment: "Copy iPhone photos and videos to this PC and an external drive"
@@ -59,6 +68,9 @@ Name: "{autodesktop}\{#AppName}"; Filename: "{#PowerShell}"; Parameters: "-NoPro
 [Run]
 Filename: "{#PowerShell}"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\iPhone Backup.ps1"""; WorkingDir: "{app}"; \
   Description: "Open {#AppName} now"; Flags: postinstall nowait skipifsilent runhidden
+; After an update started from inside the app (setup runs with /UPDATE=1), reopen the app.
+Filename: "{#PowerShell}"; Parameters: "-NoProfile -ExecutionPolicy Bypass -STA -WindowStyle Hidden -File ""{app}\iPhone Backup.ps1"""; WorkingDir: "{app}"; \
+  Flags: nowait runhidden; Check: IsAppUpdate
 
 [Code]
 // Windows needs Apple's free "Apple Devices" app (or iTunes) to see an iPhone.
@@ -69,6 +81,12 @@ const
 
 var
   ApplePage: TOutputMsgWizardPage;
+
+// True when the app started this setup to update itself (it passes /UPDATE=1).
+function IsAppUpdate: Boolean;
+begin
+  Result := ExpandConstant('{param:update|0}') = '1';
+end;
 
 function AppleSoftwareInstalled: Boolean;
 var

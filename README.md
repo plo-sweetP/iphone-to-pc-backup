@@ -28,6 +28,7 @@ Dragging the iPhone's DCIM folders in File Explorer is unreliable: the phone oft
 - **Second copy:** copies the PC backup to an external drive (with `robocopy`) and checks it too.
 - **Preview only** mode shows what would be copied without copying anything.
 - **Skip .AAE edit files** (on by default) and **Skip Live Photo motion clips** (off by default). Step 2 leaves out the same files.
+- **Updates itself:** **Check for updates** (and an optional daily check) finds new releases on GitHub; one click downloads, verifies, installs and reopens, keeping your settings. Copies linked to GitHub with git update with `git pull`.
 
 ## About the files
 
