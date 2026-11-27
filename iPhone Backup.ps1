@@ -240,12 +240,17 @@ $row2.Left.Text = 'Overall'
 
 $conWrap.Controls.Add($conBody); $conWrap.Controls.Add($strip); $conWrap.Controls.Add($conHead); $conWrap.Controls.Add($bannerGap); $conWrap.Controls.Add($banner)
 
-$dot = '  ' + [char]0x00B7 + '  '
+$dot = ' ' + [char]0x00B7 + ' '
 function Format-Bytes([double]$b) { if ($b -ge 1GB) { '{0:N1} GB' -f ($b / 1GB) } else { '{0:N0} MB' -f ($b / 1MB) } }
+# "7.4 / 44.7 GB" when both are GB; otherwise each with its own unit ("212 MB / 1.2 GB")
+function Format-BytePair([double]$done, [double]$total) {
+  if ($done -ge 1GB -and $total -ge 1GB) { '{0:N1} / {1:N1} GB' -f ($done / 1GB), ($total / 1GB) }
+  else { (Format-Bytes $done) + ' / ' + (Format-Bytes $total) }
+}
 function Format-TimeLeft([double]$sec) {
-  if ($sec -lt 60) { 'under a minute left' }
-  elseif ($sec -lt 3600) { 'about {0} min left' -f [math]::Ceiling($sec / 60) }
-  else { 'about {0} h {1} min left' -f [math]::Floor($sec / 3600), [math]::Round(($sec % 3600) / 60) }
+  if ($sec -lt 60) { '<1 min left' }
+  elseif ($sec -lt 3600) { '~{0} min left' -f [math]::Ceiling($sec / 60) }
+  else { '~{0} h {1} min left' -f [math]::Floor($sec / 3600), [math]::Round(($sec % 3600) / 60) }
 }
 function Reset-Strip([string]$title) {
   $strip.Visible = $true
@@ -259,7 +264,7 @@ function Update-Progress($p) {
   $row1.Left.Text = '{0} {1}  ({2} of {3})' -f $verb, $p.folder, $p.fi, $p.fn
   $tips.SetToolTip($row1.Left, ('{0} folder {1} ({2} of {3} folders)' -f $verb, $p.folder, $p.fi, $p.fn))
   if ($p.fbt -gt 0) {
-    $row1.Right.Text = ('{0:N0} / {1:N0} files' -f $p.fd, $p.ft) + $dot + (Format-Bytes $p.fbd) + ' / ' + (Format-Bytes $p.fbt)
+    $row1.Right.Text = ('{0:N0} / {1:N0} files' -f $p.fd, $p.ft) + $dot + (Format-BytePair $p.fbd $p.fbt)
     Set-StripBar $bar1 ($p.fbd / $p.fbt)
   } else {
     $row1.Right.Text = '{0:N0} / {1:N0} files' -f $p.fd, $p.ft
@@ -268,7 +273,9 @@ function Update-Progress($p) {
   $frac = if ($p.obt -gt 0) { $p.obd / $p.obt } elseif ($p.ot -gt 0) { $p.od / $p.ot } else { 0 }
   $countText = '{0:N0} / {1:N0} files' -f $p.od, $p.ot
   if ($p.stage -eq 'check') { $countText += ' checked' }
-  $parts = @($countText, ('{0}%' -f [math]::Floor($frac * 100)))
+  $parts = @($countText)
+  if ($p.obt -gt 0) { $parts += Format-BytePair $p.obd $p.obt }   # data done / total, like the folder line
+  $parts += '{0}%' -f [math]::Floor($frac * 100)
   # Time left, from the copy speed since the first progress message of this step.
   $r = $script:run; $done = if ($p.obt -gt 0) { [double]$p.obd } else { [double]$p.od }; $total = if ($p.obt -gt 0) { [double]$p.obt } else { [double]$p.ot }
   if ($r) {
@@ -280,6 +287,9 @@ function Update-Progress($p) {
     }
   }
   $row2.Right.Text = $parts -join $dot
+  # Show the "Overall" label only when there's room for it next to the numbers.
+  $row2.Left.Text = 'Overall'
+  if ($row2.Left.PreferredWidth + $row2.Right.PreferredWidth + (P 8) -gt $row2.Row.ClientSize.Width) { $row2.Left.Text = '' }
   Set-StripBar $bar2 $frac
 }
 $conTitle = New-Object System.Windows.Forms.Label
