@@ -31,6 +31,24 @@ Dragging the iPhone's DCIM folders in File Explorer is unreliable: the phone oft
 - **Keeps going:** if Step 1 is interrupted (a Windows error, the phone disconnecting, or a stall with no progress), it waits, checks the iPhone is back, and retries by itself, up to 10 times, picking up where it left off.
 - **Updates itself:** **Check for updates** (and an optional daily check) finds new releases on GitHub; one click downloads, verifies, installs and reopens, keeping your settings. Copies linked to GitHub with git update with `git pull`.
 
+## Screenshots
+
+**All done:** after **Run all 3**, every file is copied, checked against the phone, and backed up to the external drive.
+
+![All three steps finished with PASS](docs/done.png)
+
+**Keeps going after an interruption:** if Step 1 stalls or hits a Windows error, it counts down and retries by itself, picking up where it left off.
+
+![Automatic retry countdown after a stall](docs/keep-going.png)
+
+**Updates itself:** when a new version is on GitHub, the button turns green; one click installs it and reopens the app.
+
+![Update to 1.4.0 button](docs/update.png)
+
+**Reminds you about Apple Devices:** Windows needs Apple's free app to see an iPhone, so the app points you to it if it's missing.
+
+![Get Apple Devices (free) button in the status box](docs/apple-devices.png)
+
 ## About the files
 
 - **.HEIC** are your photos (Apple's compact format, about half the size of a JPG). If Windows won't open them, install Microsoft's free [HEIF Image Extensions](https://apps.microsoft.com/detail/9PMMSR1CGPWG).
